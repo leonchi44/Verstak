@@ -26,6 +26,7 @@ button,.seg,.card,#rail,#insp,#toast div,#pinTip,dialog,input:not([type=range]),
 #rail,#insp,#toast div,dialog{border:2px solid var(--line);background:linear-gradient(135deg,var(--line) calc(var(--c)*.7071 + 2px),#0000 0) border-box,linear-gradient(315deg,var(--line) calc(var(--c)*.7071 + 2px),#0000 0) border-box,var(--bg)}
 :focus-visible{outline:3px solid #fff;outline-offset:-5px}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.hot{box-shadow:inset 0 0 0 3px #fff!important}
 h2,h3,p{margin:0}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -35,7 +36,7 @@ h2,h3,p{margin:0}
 <body>
 <style>
 #cam,#view,#hands{position:fixed;inset:0;width:100%;height:100%}
-#cam{object-fit:cover;background:var(--deep)}#hands{pointer-events:none;z-index:8}#view{touch-action:none;outline-offset:-4px}
+#cam{object-fit:cover;background:var(--deep)}#hands{pointer-events:none;z-index:40}#view{touch-action:none;outline-offset:-4px}
 .night #cam{filter:brightness(.4)}
 .bar{opacity:.999;position:fixed;inset:0 0 auto;height:60px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bg);border-bottom:2px solid var(--line);z-index:5}
 .bar h1{font-size:21px;line-height:1;font-weight:800;margin:0 8px 0 4px;letter-spacing:-.01em}
@@ -96,7 +97,10 @@ h2,h3,p{margin:0}
 #toast div{padding:11px 20px;font-weight:600;font-size:15px;text-align:center;--c:12px}
 #toast .bad{background:var(--hot);border-color:var(--hot);color:var(--on)}
 #pinTip{position:fixed;z-index:7;pointer-events:none;--c:7px;background:var(--bg);color:#fff;padding:4px 12px;font-size:14px;font-weight:600;white-space:nowrap;transform:translate(-50%,-150%)}
-@media(max-width:700px){#insp{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46%}#rail{right:8px;top:68px}#toast{bottom:auto;top:70px;width:70vw}}
+/* AR: крупные цели для рук */
+.ar #rail{display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto)}.ar #rail button{width:56px;min-height:56px}
+.ar #insp{right:152px}.ar .chips button,.ar .acts button{min-height:50px}.ar .x{width:60px!important;min-height:60px;background:var(--soft)}.ar #insp h2,.ar dialog h2{padding-right:70px}.ar .f input[type=range]{height:48px}.ar #insp>p{padding-right:62px}
+@media(max-width:700px){.ar #insp{right:8px}#insp{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46%}#rail{right:8px;top:68px}#toast{bottom:auto;top:70px;width:70vw}}
 </style>
 <nav id="rail" aria-label="Инструменты">
   <button id="tUndo" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg class="i" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button>
@@ -106,6 +110,8 @@ h2,h3,p{margin:0}
   <button id="tSound" title="Звук" aria-label="Звук" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button>
   <button id="tHome" title="Вернуть камеру" aria-label="Вернуть камеру"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button id="tFlip" title="Другая камера" aria-label="Другая камера" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4zM9 13a3 3 0 0 1 5.5-1.5M15 13a3 3 0 0 1-5.5 1.5"/></svg></button>
+  <button id="tSet" title="Настройки детали" aria-label="Настройки детали" aria-pressed="false" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4.5v5h6v-5zM5 14.5v5h6v-5z"/></svg></button>
+  <button id="tHelp" title="Жесты" aria-label="Жесты" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.1"/></svg></button>
 </nav>
 <aside id="insp" hidden aria-label="Настройки детали"></aside>
 <div id="pinTip" hidden></div>
@@ -114,6 +120,12 @@ h2,h3,p{margin:0}
 <style>
 dialog{padding:24px;--c:28px;color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100% - 24px);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 dialog::backdrop{background:#050d22b0}
+/* в AR окна не модальные, чтобы поверх них были видны руки и клавиатура */
+dialog[open]:not(:modal){position:fixed;inset:0;margin:auto;z-index:20}.kb dialog[open]{inset:8px 0 auto;max-height:calc(100% - var(--kh) - 20px)}.kb #code textarea{height:max(120px,calc(100vh - var(--kh) - 330px))}
+#veil{position:fixed;inset:0;background:#050d22a0;z-index:19}
+#keys{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(980px,100%);z-index:30;background:var(--bg);border:2px solid var(--line);border-bottom:0;padding:10px;display:grid;gap:6px}
+#keys div{display:flex;gap:6px;justify-content:center}#keys button{flex:1 1 0;min-height:52px;padding:0;background:var(--soft);font-size:19px;font-weight:600;--c:9px}#keys .w{flex:1.8 1 0;font-size:15px}#keys .sp1{flex:5 1 0}
+#gest dl{display:grid;gap:10px;margin:16px 0 0}#gest dl div{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;border-top:1px solid var(--line);padding-top:10px}#gest dt{font-weight:800}#gest dd{margin:0;color:var(--mut)}
 dialog h2{font-size:26px;line-height:1.1;font-weight:800;padding-right:44px}dialog h3{font-size:16px;font-weight:800;margin:18px 0 8px}
 dialog .x{position:absolute;right:12px;top:12px;width:44px;padding:0;display:grid;place-items:center}
 .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
@@ -141,6 +153,24 @@ dialog .x{position:absolute;right:12px;top:12px;width:44px;padding:0;display:gri
   <div class="row"><button class="main" id="cRun">Запустить</button></div>
   <p id="cHelp">Язык как в Arduino. Есть pinMode, digitalWrite, digitalRead, analogRead, analogWrite, servoWrite(пин, угол), tone, noTone, delay, millis, map, constrain, random и Serial.println.</p>
 </dialog>
+<dialog id="gest" aria-labelledby="gT"><button class="x" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <h2 id="gT">Жесты в AR</h2>
+  <dl>
+    <div><dt>Щипок: свёл большой и указательный и отпустил</dt><dd>Нажатие. Работает на кнопках, карточках, тумблерах и деталях</dd></div>
+    <div><dt>Щипок и держать на детали</dt><dd>Берёшь деталь и двигаешь. Разжал пальцы — отпустил</dd></div>
+    <div><dt>Повернуть кисть, пока держишь деталь</dt><dd>Деталь поворачивается</dd></div>
+    <div><dt>Щипок на золотом контакте и вести к другому</dt><dd>Протягиваешь провод</dd></div>
+    <div><dt>Щипок на карточке слева и вести вправо</dt><dd>Достаёшь новую деталь</dd></div>
+    <div><dt>Унести деталь на панель слева</dt><dd>Убираешь её со стола</dd></div>
+    <div><dt>Щипок на панели или в окне и вести вверх-вниз</dt><dd>Прокрутка</dd></div>
+    <div><dt>Щипок на ползунке и вести вбок</dt><dd>Меняешь значение</dd></div>
+    <div><dt>Щипок на пустом месте и вести</dt><dd>Двигаешь весь стол</dd></div>
+    <div><dt>Щипок двумя руками на пустом месте</dt><dd>Развести — ближе, свести — дальше, повернуть — поворот стола</dd></div>
+    <div><dt>Щипок на поле для текста</dt><dd>Открывается экранная клавиатура</dd></div>
+  </dl>
+</dialog>
+<div id="veil" hidden></div>
+<div id="keys" hidden aria-label="Экранная клавиатура"></div>
 <script>
 addEventListener('error',e=>{const t=document.getElementById('toast');if(t&&!window.__ok&&(e.message||e.target?.tagName==='SCRIPT'))t.innerHTML='<div class="bad">Верстак не запустился. Обнови страницу или открой её в другом браузере.</div>'},true)
 </script>

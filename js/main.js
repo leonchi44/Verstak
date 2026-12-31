@@ -172,6 +172,8 @@ const toScreen = v => { tmp.copy(v).project(cam); return [(tmp.x + 1) / 2 * inne
 const RAD = { mouse: 15, pen: 18, touch: 26, hand: 34 };
 function pinAt(x, y, kind, skip) {
   let best = null, bd = RAD[kind] || 15; const v = new V3();
+  // для руки зона контакта зависит от масштаба, чтобы мелкую деталь можно было взять за середину
+  if (kind === 'hand') { const u = innerHeight / (2 * cam.position.distanceTo(ctl.target) * Math.tan(.2967)); bd = Math.min(32, Math.max(15, u * 1.45)); if (skip) bd *= 1.5; }
   for (const p of parts.values()) {
     if (!p.def.pins.length) continue;
     const c = toScreen(p.ob.position); if (Math.hypot(c[0] - x, c[1] - y) > innerWidth * .8) continue;
@@ -216,17 +218,18 @@ function move(P) {
 }
 const overBin = P => !$('box').classList.contains('shut') && P.x < 272 && P.y > 60 && (!small() || !P.fresh);
 function follow(p, kids) { if (p.def.axis) { const [x, z] = axis(p); for (const k of kids || p.kids || []) { k.x = x; k.z = z; place(k); for (const w of wiresOf(k)) wireMesh(w); } } for (const w of wiresOf(p)) wireMesh(w); }
+function tap(p) { if (p.def.act) { p.p[p.def.act] = !p.p[p.def.act]; click(620); commit(); } select(p); }
 function up(P) {
   $('bin').classList.remove('on');
   if (P.mode === 'wire') {
-    if (P.moved) finish(P.w, P.w.snap); else if (P.kind === 'hand') killDraft(P.w); else { pend = P.w; hint('Теперь нажми на второй контакт'); }
+    if (P.moved) finish(P.w, P.w.snap); else if (P.kind === 'hand') { killDraft(P.w); tap(partAt(P.x0, P.y0) || parts.get(P.w.a[0])); } else { pend = P.w; hint('Теперь нажми на второй контакт'); }
   } else if (P.mode === 'part') {
     const p = P.p; p.lift = 0; if (p.def.hold) p.s.press = 0;
     if (P.did) {
       if (overBin(P)) { dropPart(p); topo(); mech(); click(200); }
       else { p.r = Math.round(((p.r % 360) + 360) % 360 / 15) * 15 % 360; if (p.def.gear || p.def.prop) snapGear(p); mech(); place(p); follow(p); if (P.fresh) select(p); click(330); }
       commit();
-    } else if (!P.moved || P.kind === 'hand') { if (p.def.act) { p.p[p.def.act] = !p.p[p.def.act]; click(620); commit(); } select(p); }
+    } else if (!P.moved || P.kind === 'hand') tap(p);
   } else if (P.mode === 'none' && !P.moved) select(P.w || null);
 }
 function onDown(e) {
@@ -244,7 +247,7 @@ addEventListener('pointerup', end); addEventListener('pointercancel', end);
 let hv = {};
 function hover(x, y) { const q = pinAt(x, y, 'mouse'); tip(q, x, y); canvas.style.cursor = q ? 'crosshair' : partAt(x, y) ? 'grab' : 'default'; }
 function tip(q) {
-  hv.pin = q; const t = $('pinTip'); t.hidden = !q; if (!q) return;
+  hv.pin = q; const t = $('pinTip'); t.hidden = !q || mode === 'ar'; if (t.hidden) return;
   const p = parts.get(q[0]), i = sim.keys.get(q[0] + ':' + (p.def.group ? p.def.group(q[1]) : q[1])), s = toScreen(pinPos(p, q[1]));
   let ref = null; for (const b of parts.values()) for (const g of ['−', 'GND']) if (ref === null && b.n?.[g] >= 0 && i !== undefined) ref = b.n[g];
   t.textContent = q[1].replace('GND2', 'GND') + (i !== undefined && ref !== null ? ' · ' + volts(sim.x[i] - sim.x[ref]) : ''); t.style.left = s[0] + 'px'; t.style.top = s[1] + 'px';
@@ -297,9 +300,10 @@ $('bToggle').onclick = () => panel($('box').classList.contains('shut'));
 /* ================= настройки детали ================= */
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), ru = s => String(s).replace(/(\d)\.(\d)/g, '$1,$2');
 const X = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>', WC = ['#dd2f23', '#1d2329', ...COL];
-function select(o) { if (sel && !sel.def && sel.ob) sel.ob.material = mat(sel.c, .45); sel = o; draw(); }
+let setOpen = false;                             // в AR окно настроек открывает только кнопка
+function select(o) { if (o !== sel) setOpen = false; if (sel && !sel.def && sel.ob) sel.ob.material = mat(sel.c, .45); sel = o; draw(); }
 function draw() {
-  const el = $('insp'), o = sel; el.hidden = !o; frame.visible = false; if (!o) return;
+  const el = $('insp'), o = sel, ar = mode === 'ar'; el.hidden = !o || (ar && !setOpen); $('tSet').hidden = !ar || !o; $('tSet').setAttribute('aria-pressed', ar && setOpen); frame.visible = false; if (!o) return;
   if (!o.def) {
     el.innerHTML = `<button class="x" data-a="close" aria-label="Закрыть">${X}</button><h2>Провод</h2><dl class="live"></dl><div class="f"><b>Цвет</b><div class="chips">${WC.map(c => `<button data-c="${c}" aria-label="Цвет ${c}" aria-pressed="${c === o.c}" style="width:40px;padding:0;background:${c};${c === o.c ? 'box-shadow:inset 0 0 0 4px var(--hot),inset 0 0 0 7px var(--bg)' : ''}"></button>`).join('')}</div></div><div class="acts"><button data-a="del">Убрать</button></div>`; live(); return;
   }
@@ -329,7 +333,7 @@ $('insp').addEventListener('click', e => {
   if (a) act(a);
 });
 function act(a) {
-  const o = sel; if (a === 'close') return select(null); if (!o) return;
+  const o = sel; if (a === 'close') { if (mode === 'ar') { setOpen = false; return draw(); } return select(null); } if (!o) return;
   if (a === 'del') { if (o.def) dropPart(o); else dropWire(o); select(null); topo(); mech(); commit(); click(200); return; }
   if (!o.def) return;
   if (a === 'rot') { o.r = (o.r + 45) % 360; place(o); follow(o); mech(); commit(); click(330); }
@@ -338,6 +342,7 @@ function act(a) {
   if (a === 'code') openCode(o);
 }
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && mode === 'ar' && dlgs.some(d => d.open)) return $('veil').onclick();
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' || document.querySelector('dialog[open]')) return;
   const c = e.ctrlKey || e.metaKey;
   if (c && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? step(redo, undo) : step(undo, redo); } else if (c && e.code === 'KeyY') { e.preventDefault(); step(redo, undo); }
@@ -347,25 +352,48 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- инструменты ---------- */
-$('tUndo').onclick = () => step(undo, redo); $('tRedo').onclick = () => step(redo, undo); $('tHome').onclick = home;
+$('tUndo').onclick = () => step(undo, redo); $('tRedo').onclick = () => step(redo, undo); $('tHome').onclick = home; $('tSet').onclick = () => { setOpen = !setOpen; draw(); }; $('tHelp').onclick = () => show($('gest'));
 const tog = (id, f) => $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); f(on); };
 tog('tLight', on => { room = on; document.body.classList.toggle('night', !on); hint(on ? 'Свет включён' : 'Свет выключен'); }); tog('tFlow', on => { flow = on; hint(on ? 'Ток виден' : 'Ток скрыт'); }); tog('tSound', on => { sound = on; hint(on ? 'Звук включён' : 'Звук выключен'); });
 const told = new Map();
 function hint(t, bad) { const n = performance.now(); if (n - (told.get(t) || -9e9) < 2500) return; told.set(t, n); const d = document.createElement('div'); d.textContent = t; if (bad) d.className = 'bad'; const T = $('toast'); T.append(d); while (T.children.length > 2) T.firstChild.remove(); setTimeout(() => d.remove(), bad ? 5500 : 2600); }
 
 /* ---------- окна ---------- */
+const dlgs = [...document.querySelectorAll('dialog')];
+function show(d) { for (const q of dlgs) if (q.open) q.close(); if (mode === 'ar') { d.show(); document.activeElement?.blur(); $('veil').hidden = false; } else d.showModal(); d.scrollTop = 0; }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
-document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+$('veil').onclick = () => dlgs.forEach(d => d.open && d.close());
+for (const d of dlgs) { d.addEventListener('close', () => { $('veil').hidden = mode !== 'ar' || !dlgs.some(q => q.open); keysOff(); }); d.addEventListener('click', e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) && e.detail) d.close(); }); }
+
+/* ---------- экранная клавиатура для рук ---------- */
+const LAY = { ru: ['йцукенгшщзхъ', 'фывапролджэё', 'ячсмитьбю.,'], en: ['qwertyuiop', 'asdfghjkl;', 'zxcvbnm,.='], n: ['1234567890', '(){}[]<>;:"\'', '=+-*/%!&|_#,.?'] };
+let kEl = null, kL = 'ru', kUp = false;
+function keysOn(el) { kEl = el; kL = el.id === 'cSrc' ? 'en' : 'ru'; kUp = false; el.inputMode = 'none'; el.focus(); keysDraw(); $('keys').hidden = false; document.documentElement.style.setProperty('--kh', $('keys').offsetHeight + 'px'); document.body.classList.add('kb'); el.scrollIntoView({ block: 'nearest' }); }
+function keysOff() { if (!kEl) return; kEl.removeAttribute('inputmode'); kEl.blur(); kEl = null; $('keys').hidden = true; document.body.classList.remove('kb'); }
+function keysDraw() {
+  const k = (t, a, c = '') => `<button data-key="${esc(a ?? t)}" class="${c}">${esc(t)}</button>`, code = kEl.tagName === 'TEXTAREA';
+  $('keys').innerHTML = LAY[kL].map((row, i) => `<div>${i === 2 && kL !== 'n' ? k('Aa', 'up', 'w') : ''}${[...row].map(c => k(kUp ? c.toUpperCase() : c)).join('')}${i === 2 ? k('Стереть', 'del', 'w') : ''}</div>`).join('') +
+    `<div>${k(kL === 'ru' ? 'ABC' : 'АБВ', kL === 'ru' ? 'en' : 'ru', 'w')}${k(kL === 'n' ? 'ABC' : '123', kL === 'n' ? 'en' : 'n', 'w')}${k('Пробел', ' ', 'sp1 w')}${code ? k('↑', 'u') + k('↓', 'd') : ''}${k('←', 'l')}${k('→', 'r')}${code ? k('Ввод', '\n', 'w') : ''}${k('Готово', 'ok', 'w main')}</div>`;
+}
+$('keys').onpointerdown = e => e.preventDefault();
+$('keys').onclick = e => {
+  const b = e.target.closest('button'), a = b?.dataset.key; if (!a || !kEl) return; const t = kEl, i = t.selectionStart, j = t.selectionEnd, v = t.value, go = p => t.setSelectionRange(p, p); click(520);
+  if (a === 'ok') return keysOff(); if (a === 'up') { kUp = !kUp; return keysDraw(); } if (LAY[a]) { kL = a; kUp = false; return keysDraw(); }
+  if (a === 'l') go(Math.max(0, i - 1)); else if (a === 'r') go(j + 1);
+  else if (a === 'u' || a === 'd') { const s = v.lastIndexOf('\n', i - 1) + 1, c = i - s, n = a === 'u' ? (s ? v.lastIndexOf('\n', s - 2) + 1 : 0) : (v.indexOf('\n', i) < 0 ? s : v.indexOf('\n', i) + 1), en = v.indexOf('\n', n); go(Math.min(n + c, en < 0 ? v.length : en)); }
+  else { if (a === 'del') { if (i !== j) t.setRangeText('', i, j, 'end'); else if (i) t.setRangeText('', i - 1, i, 'end'); } else if (t.maxLength < 0 || v.length < t.maxLength) { t.setRangeText(a, i, j, 'end'); if (kUp) { kUp = false; keysDraw(); } } t.dispatchEvent(new Event('input', { bubbles: true })); }
+  t.focus(); if (t.tagName === 'TEXTAREA') { const y = (t.value.slice(0, t.selectionStart).split('\n').length - 1) * 22.5; if (y < t.scrollTop) t.scrollTop = y; else if (y > t.scrollTop + t.clientHeight - 60) t.scrollTop = y - t.clientHeight + 60; }
+};
 $('exs').innerHTML = EXAMPLES.map((x, i) => `<button data-i="${i}">${x.name}<small>${x.d}</small></button>`).join('');
 $('exs').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('proj').close(); open(EXAMPLES[b.dataset.i], 1); };
 const mine = () => store.get('verstak-mine', []);
 function drawMine() { const m = mine(); $('mine').innerHTML = m.length ? m.map((x, i) => `<div class="mine"><button data-i="${i}">${esc(x.name)}<small>${x.d.parts.length} дет.</small></button><button data-x="${i}" aria-label="Удалить ${esc(x.name)}">${X}</button></div>`).join('') : '<p style="color:var(--mut)">Здесь появятся сохранённые схемы. Они хранятся в этом браузере.</p>'; }
 $('mine').onclick = e => { const b = e.target.closest('button'); if (!b) return; const m = mine(); if (b.dataset.x) { m.splice(b.dataset.x, 1); store.set('verstak-mine', m); drawMine(); } else { $('proj').close(); $('pName').value = m[b.dataset.i].name; open(m[b.dataset.i].d, 1); } };
-$('bProj').onclick = () => { drawMine(); $('proj').showModal(); };
+$('bProj').onclick = () => { drawMine(); show($('proj')); };
 $('pSave').onclick = () => { const n = $('pName').value.trim() || 'Без названия', m = mine().filter(x => x.name !== n); m.unshift({ name: n, d: JSON.parse(dump()) }); hint(store.set('verstak-mine', m) ? `Сохранено: ${n}` : 'Браузер не дал сохранить', 0); drawMine(); };
 $('pNew').onclick = () => { $('proj').close(); $('pName').value = ''; open({ parts: [], wires: [] }, 1); hint('Чистый стол. Старая схема вернётся кнопкой «Отменить»'); };
 let codeP = null;
-function openCode(p) { codeP = p; $('cSrc').value = p.p.code; $('cErr').textContent = p.s.err || ''; $('code').showModal(); }
+function openCode(p) { codeP = p; $('cSrc').value = p.p.code; $('cErr').textContent = p.s.err || ''; show($('code')); }
 $('cEx').innerHTML = Object.keys(SKETCHES).map(k => `<button data-s="${k}">${k}</button>`).join('');
 $('cEx').onclick = e => { const k = e.target.dataset?.s; if (k) { $('cSrc').value = SKETCHES[k]; $('cErr').textContent = ''; } };
 $('cSrc').onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end'); } };
@@ -383,14 +411,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) for (
 let hands = null, facing = 'user';
 const arMsg = (t, p, bar, btn) => { $('arBox').hidden = !t; $('arT').textContent = t || ''; $('arP').textContent = p || ''; $('arBar').hidden = bar === undefined; $('arBar').value = bar || 0; $('arBtn').textContent = btn || 'Вернуться к столу'; };
 function setMode(m) {
-  mode = m; const ar = m === 'ar'; $('mAr').setAttribute('aria-pressed', ar); $('mTable').setAttribute('aria-pressed', !ar);
+  mode = m; const ar = m === 'ar'; for (const d of dlgs) if (d.open) d.close(); keysOff(); setOpen = false; document.body.classList.toggle('ar', ar); $('tHelp').hidden = !ar; draw(); $('mAr').setAttribute('aria-pressed', ar); $('mTable').setAttribute('aria-pressed', !ar);
   table.visible = !ar; glass.visible = ar; $('cam').hidden = $('hands').hidden = !ar; scene.fog.near = ar ? 9e3 : 130; scene.fog.far = ar ? 1e4 : 230;
-  if (!ar) { hands?.stop(); arMsg(null); $('tFlip').hidden = true; ptrs.clear(); two = null; for (const p of parts.values()) { delete p.s.cm; delete p.s.cover; } tip(null); hv.hand = 0; ctl.enabled = true; } home();
+  if (!ar) { hands?.stop(); arMsg(null); $('tFlip').hidden = true; ptrs.clear(); two = null; hPt.clear(); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); for (const p of parts.values()) { delete p.s.cm; delete p.s.cover; } tip(null); hv.hand = 0; ctl.enabled = true; } home();
 }
 $('mTable').onclick = $('arBtn').onclick = () => setMode('table');
 $('mAr').onclick = async () => {
   if (mode === 'ar') return; unlock(); select(null); setMode('ar');
-  hands ||= new Hands($('cam'), { down: hDown, move: hMove, up: hUp, gone: t => { hPt.delete(t.id); } });
+  hands ||= new Hands($('cam'), { down: hDown, move: hMove, up: hUp, gone: t => { hPt.delete(t.id); heat(t, null); } });
   arMsg('Включаю камеру', 'Браузер спросит разрешение. Видео никуда не отправляется, руки распознаются прямо на этом устройстве.');
   try { await hands.start(facing); } catch (e) {
     if (mode !== 'ar') return;
@@ -399,44 +427,65 @@ $('mAr').onclick = async () => {
   if (mode !== 'ar') return hands.stop();
   try { arMsg('Учусь видеть руки', 'Загружается один раз.', .02); await loadHands((a, b) => { if (mode === 'ar') { $('arBar').value = a / b; $('arP').textContent = `Загружено ${a.toFixed(1).replace('.', ',')} из ${b.toFixed(1).replace('.', ',')} МБ`; } }); }
   catch (e) { console.error(e); if (mode === 'ar') { arMsg(null); hint('Руки распознать не получилось. Детали можно двигать мышкой или пальцем', 1); } return; }
-  if (mode !== 'ar') return; arMsg(null); hint('Сведи большой и указательный пальцы, чтобы взять деталь');
+  if (mode !== 'ar') return; arMsg(null); hint('Сведи большой и указательный пальцы, чтобы взять деталь'); if (!store.get('verstak-gest', 0)) { store.set('verstak-gest', 1); show($('gest')); }
   navigator.mediaDevices.enumerateDevices().then(d => { $('tFlip').hidden = mode !== 'ar' || d.filter(x => x.kind === 'videoinput').length < 2 || !matchMedia('(pointer:coarse)').matches; }).catch(() => { });
 };
 $('tFlip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await hands.start(facing); } catch { hint('Вторая камера не открылась', 1); } };
 
 // Рука ведёт себя как указатель: щипок — нажатие. Двумя руками по пустому месту — масштаб и поворот.
 const hPt = new Map(); let two = null;
+// Что под курсором руки. Небольшой промах прощается: ищем кнопку и рядом
+const UI = 'button:not(:disabled),input,textarea', OFF = [[0, 0], ...[16, 30].flatMap(q => [[q, 0], [-q, 0], [0, q], [0, -q]])];
+function uiAt(x, y) {
+  let base = null;
+  for (const [i, [dx, dy]] of OFF.entries()) { const e = document.elementFromPoint(x + dx, y + dy); if (!i) base = e; const h = e?.closest?.(UI); if (h && (i < 5 || base !== canvas)) return { el: e, hot: h }; }
+  return { el: base, hot: null };
+}
+function heat(t, h) { if (t.hot === h) return; t.hot?.classList.remove('hot'); t.hot = h; h?.classList.add('hot'); }
 function hDown(t) {
-  const el = document.elementFromPoint(t.x, t.y), P = { id: t.id, kind: 'hand', x: t.x, y: t.y, x0: t.x, y0: t.y, a: t.a, el }; hPt.set(t.id, P);
-  if (el && el !== canvas && el !== document.body) { P.mode = 'ui'; P.card = el.closest('.card'); P.sc = el.closest('#list,#insp,dialog'); P.rg = el.closest('input[type=range]'); return; }
+  // пальцы при щипке чуть уводят курсор, поэтому верим тому, что было подсвечено мгновение назад
+  const now = performance.now(), u = t.keep && now - t.keepT < 180 && t.keep.isConnected ? { el: t.keep, hot: t.keep } : uiAt(t.x, t.y), el = u.hot || u.el;
+  const P = { id: t.id, kind: 'hand', x: t.x, y: t.y, x0: t.x, y0: t.y, a: t.a, el }; hPt.set(t.id, P); heat(t, u.hot);
+  if (el && el !== canvas && el !== document.body) {
+    P.mode = 'ui'; P.card = el.closest('.card'); P.sc = el.closest('textarea,#list,#insp,dialog'); P.rg = el.closest('input[type=range]');
+    if (el.closest('#keys')) { P.mode = 'key'; u.hot?.click(); } return;
+  }
   if (down(P)) ptrs.set(t.id, P); else P.mode = 'air';
   const air = [...hPt.values()].filter(q => q.mode === 'air'); if (air.length === 2) two = { a: air[0], b: air[1], d: Math.hypot(air[0].x - air[1].x, air[0].y - air[1].y), g: Math.atan2(air[1].y - air[0].y, air[1].x - air[0].x), mx: (air[0].x + air[1].x) / 2, my: (air[0].y + air[1].y) / 2 };
 }
+function slide(x0, y0, x1, y1) { const sh = onGround(x0, y0).sub(onGround(x1, y1)).clampLength(0, 6), o = cam.position.clone().sub(ctl.target); ctl.target.add(sh); ctl.target.x = bound(ctl.target.x, MX); ctl.target.z = bound(ctl.target.z, MZ); cam.position.copy(ctl.target).add(o); }
 function hMove(t) {
-  const P = hPt.get(t.id); if (!P || !t.down) return; const py = P.y; P.x = t.x; P.y = t.y; P.a = t.a;
+  if (!t.down) { const h = uiAt(t.x, t.y).hot; heat(t, h); if (h || performance.now() - (t.keepT || 0) > 180) { t.keep = h; t.keepT = performance.now(); } return; }
+  const P = hPt.get(t.id); if (!P) return; const px = P.x, py = P.y; P.x = t.x; P.y = t.y; P.a = t.a;
+  if (P.mode === 'key') return;
   if (P.mode === 'ui') {
-    if (Math.hypot(P.x - P.x0, P.y - P.y0) > 16) P.moved = 1;
-    if (P.rg) { const r = P.rg.getBoundingClientRect(), k = Math.min(1, Math.max(0, (P.x - r.left) / r.width)); P.rg.value = +P.rg.min + k * (P.rg.max - P.rg.min); P.rg.dispatchEvent(new Event('input', { bubbles: true })); return; }
-    if (P.card && P.x > 272 && P.x - P.x0 > 20) { ptrs.set(P.id, P); spawn(P, P.card.dataset.t); return; }
-    if (P.sc) P.sc.scrollTop -= P.y - py; return;
+    if (P.rg) { const q = P.rg.getBoundingClientRect(), k = Math.min(1, Math.max(0, (P.x - q.left - 8) / (q.width - 16))); P.rg.value = +P.rg.min + k * (P.rg.max - P.rg.min); P.rg.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (P.card && P.x > 272 && P.x - P.x0 > 20) { heat(t, null); ptrs.set(P.id, P); spawn(P, P.card.dataset.t); return; }
+    if (!P.moved && (Math.abs(P.y - P.y0) > (P.sc ? 30 : 60) || Math.abs(P.x - P.x0) > 60)) { P.moved = 1; heat(t, null); }
+    if (P.sc && P.moved) P.sc.scrollTop -= (P.y - py) * 1.4; return;
   }
   if (P.mode === 'air') {
-    if (!two || (two.a !== P && two.b !== P)) return; const { a, b } = two, d = Math.hypot(a.x - b.x, a.y - b.y), g = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (!two) { if (!P.moved && Math.hypot(P.x - P.x0, P.y - P.y0) > 20) P.moved = 1; if (P.moved) { slide(px, py, P.x, P.y); ctl.update(); } return; }
+    if (two.a !== P && two.b !== P) return; const { a, b } = two, d = Math.hypot(a.x - b.x, a.y - b.y), g = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const o = cam.position.clone().sub(ctl.target), dist = Math.min(150, Math.max(20, o.length() * Math.min(1.2, Math.max(.8, two.d / Math.max(30, d))))); let dg = g - two.g; if (Math.abs(dg) > 1) dg = 0;
-    o.setLength(dist).applyAxisAngle(new V3(0, 1, 0), dg); const p0 = onGround(two.mx, two.my), p1 = onGround(mx, my), sh = p0.sub(p1).clampLength(0, 6); ctl.target.add(sh); ctl.target.x = bound(ctl.target.x, MX); ctl.target.z = bound(ctl.target.z, MZ); cam.position.copy(ctl.target).add(o); ctl.update(); Object.assign(two, { d, g, mx, my }); return;
+    o.setLength(dist).applyAxisAngle(new V3(0, 1, 0), dg); slide(two.mx, two.my, mx, my); cam.position.copy(ctl.target).add(o); ctl.update(); a.moved = b.moved = 1; Object.assign(two, { d, g, mx, my }); return;
   }
   move(P);
 }
 function hUp(t) {
-  const P = hPt.get(t.id); if (!P) return; hPt.delete(t.id); ptrs.delete(t.id); if (two && (two.a === P || two.b === P)) { two = null; return; }
-  if (P.mode === 'ui') { if (P.rg) commit(); else if (!P.moved) { const b = P.el.closest('button'); if (b) { justDrag = false; b.click(); } } return; }
-  if (P.mode === 'air') { P.mode = 'none'; if (Math.hypot(P.x - P.x0, P.y - P.y0) > 20) return; }
+  const P = hPt.get(t.id); if (!P) return; hPt.delete(t.id); ptrs.delete(t.id); t.keep = null; t.keepT = 0; heat(t, null); if (two && (two.a === P || two.b === P)) { two = null; return; }
+  if (P.mode === 'key') return;
+  if (P.mode === 'ui') {
+    if (P.rg) return commit(); if (P.moved) return; const f = P.el.closest('textarea,input'); if (f) return keysOn(f);
+    const b = P.el.closest('button'); if (b) { justDrag = false; if (kEl && !b.closest('dialog,#box')) keysOff(); b.click(); } else if (P.el.id === 'veil') P.el.onclick(); return;
+  }
+  if (P.mode === 'air') { P.mode = 'none'; if (P.moved) return; P.moved = 0; }
   up(P);
 }
 function handSense() {
   const T = hands?.tracks || []; let k = 0; hv.hand = 0;
-  for (const t of T) if (!t.down && k < 2) { const q = pinAt(t.x, t.y, 'hand'); if (q) { ring(k++, q); if (!hv.hand) { tip(q); hv.hand = 1; } } }
-  if (!hv.hand && T.length) tip(null);
+  for (const t of T) if (!t.down && !t.hot && k < 2) { const q = pinAt(t.x, t.y, 'hand'); if (q) { ring(k++, q); hv.hand = 1; } }
+  if (T.length) hv.pin = null;
   for (const p of parts.values()) {
     if (p.t !== 'ldr' && p.t !== 'solar' && p.t !== 'dist') continue; const s = toScreen(p.ob.position), m = Math.min(innerWidth, innerHeight); let d = 1e9; for (const t of T) d = Math.min(d, Math.hypot(t.mx - s[0], t.my - s[1]));
     if (p.t === 'dist') { if (T.length) p.s.cm = Math.min(200, Math.max(2, d / m * 260 - 20)); else delete p.s.cm; } else p.s.cover = (p.s.cover || 0) + ((d < m * .15 ? .97 : 0) - (p.s.cover || 0)) * .2;

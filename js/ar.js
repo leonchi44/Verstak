@@ -70,7 +70,10 @@ export class Hands {
       const t = best || { id: 'h' + ++uid, fx: new Euro(), fy: new Euro(), fa: new Euro(), down: false, a: 0 };
       if (best) free.delete(best); else this.tracks.push(t);
       t.pts = pts; t.seen = now; t.mx = pts[9][0]; t.my = pts[9][1];
-      t.x = t.fx.f((pts[4][0] + pts[8][0]) / 2, dt); t.y = t.fy.f((pts[4][1] + pts[8][1]) / 2, dt);
+      t.rx = (pts[4][0] + pts[8][0]) / 2; t.ry = (pts[4][1] + pts[8][1]) / 2;
+      // К краям курсор уходит дальше руки: так до любой кнопки можно дотянуться, не выходя из кадра
+      const far = (v, S) => { const u = v / S * 2 - 1; return Math.min(S - 3, Math.max(3, (u * (1 + .55 * u * u) + 1) / 2 * S)); };
+      t.x = t.fx.f(far(t.rx, W), dt); t.y = t.fy.f(far(t.ry, H), dt);
       let a = Math.atan2(pts[9][1] - pts[0][1], pts[9][0] - pts[0][0]); while (a - t.a > Math.PI) a -= 6.28318; while (a - t.a < -Math.PI) a += 6.28318; t.a = t.fa.f(a, dt);
       const g = Math.hypot(w[4].x - w[8].x, w[4].y - w[8].y, w[4].z - w[8].z);
       t.gap = Math.min(1, Math.max(0, (g - .024) / .05));
@@ -86,6 +89,7 @@ export class Hands {
     g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
     for (const t of this.tracks) {
       for (const [w, col] of [[7, 'rgba(23,33,43,.28)'], [3, 'rgba(255,255,255,.8)']]) { g.lineWidth = w; g.strokeStyle = col; for (const l of LINKS) { g.beginPath(); for (const i of l) g.lineTo(...t.pts[i]); g.stroke(); } }
+      if (Math.hypot(t.x - t.rx, t.y - t.ry) > 26) { g.beginPath(); g.moveTo(t.rx, t.ry); g.lineTo(t.x, t.y); g.setLineDash([2, 8]); g.lineWidth = 3; g.strokeStyle = '#ff5a1f'; g.stroke(); g.setLineDash([]); }
       const R = t.down ? 9 : 11 + t.gap * 16;
       g.beginPath(); g.arc(t.x, t.y, R, 0, 7); g.lineWidth = 3.5; g.strokeStyle = '#ff5a1f'; if (t.down) { g.fillStyle = '#ff5a1f'; g.fill(); g.strokeStyle = '#fff'; } g.stroke();
     }
