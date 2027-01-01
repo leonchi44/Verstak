@@ -40,11 +40,11 @@ $('bLoop').onclick = () => { audio(); loopBtn(); }; $('bClr').onclick = loopPop;
 
 /* ================= сцена ================= */
 const st = $('st'), g = st.getContext('2d'), hc = $('hands'), hg = hc.getContext('2d'), MAKE = ['guitar', 'drums', 'synth', 'harp'];
-let W = 1, H = 1, U = 1, CX = 0, CY = 0, dpr = 1, q = 1, objs = [], nid = 1, mode = 'guitar', dt = .016, fx = [];
-function resize() { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio, 2) * q; for (const c of [st, hc]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); } U = Math.min(W * .5, H * .82); CX = W / 2; CY = H * .5; }
+let hd = 1, W = 1, H = 1, U = 1, CX = 0, CY = 0, dpr = 1, q = 1, objs = [], nid = 1, mode = 'guitar', dt = .016, fx = [];
+function resize() { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio, 1.6, 2100 / Math.max(W, H)) * q; hd = Math.min(devicePixelRatio, 1.25); st.width = Math.round(W * dpr); st.height = Math.round(H * dpr); hc.width = Math.round(W * hd); hc.height = Math.round(H * hd); U = Math.min(W * .5, H * .82); CX = W / 2; CY = H * .5; }
 addEventListener('resize', () => { resize(); heroSize(); });
 const S = (x, y) => [(x - CX) / U, (y - CY) / U], claims = new Map(), palm = h => [0, 5, 9, 17].reduce((a, i) => [a[0] + h.pts[i][0] / 4, a[1] + h.pts[i][1] / 4], [0, 0]);
-const env = { F: [], T: [], sticks: [], g: song, now: 0, S, palm: h => palm(h), L: (o, x, y) => { const p = S(x, y); return [(p[0] - o.x) / o.s, (p[1] - o.y) / o.s]; }, P: (o, x, y) => [o.x + x * o.s, o.y + y * o.s], at: t => clock() + t * Math.min(.03, dt), emit, fx: (x, y, r, c, v, a) => fx.push({ x, y, r, c, v, a, t: env.now }), claim: s => { if (env.now - (claims.get(s.id) ?? -1) < .055) return false; claims.set(s.id, env.now); return true; }, save: () => save() };
+const env = { get U() { return U; }, F: [], T: [], sticks: [], g: song, now: 0, S, palm: h => palm(h), L: (o, x, y) => { const p = S(x, y); return [(p[0] - o.x) / o.s, (p[1] - o.y) / o.s]; }, P: (o, x, y) => [o.x + x * o.s, o.y + y * o.s], at: t => clock() + t * Math.min(.03, dt), emit, fx: (x, y, r, c, v, a) => fx.push({ x, y, r, c, v, a, t: env.now }), claim: s => { if (env.now - (claims.get(s.id) ?? -1) < .055) return false; claims.set(s.id, env.now); return true; }, save: () => save() };
 function add(t, d) { const o = { id: nid++, t, s: 1, ...d }; env.c = cfg[t]; INS[t].init(o, env); objs.push(o); save(); return o; }
 function drop(o) { env.c = cfg[o.t]; INS[o.t].quiet?.(o, env); objs = objs.filter(x => x !== o); save(); }
 const r3 = v => +v.toFixed(3), KEEP = { guitar: ['ax', 'ay', 'bx', 'by'], drums: ['x', 'y', 's', 'R', 'cy'], synth: ['x', 'y', 's', 'w'], harp: ['x', 'y', 's', 'w'] };
@@ -55,7 +55,7 @@ const calm = () => { for (const o of objs) { env.c = cfg[o.t]; INS[o.t].quiet?.(
 /* ---------- выбор инструмента ---------- */
 const SAY = {
   guitar: ['Сведи пальцы на обеих руках и растяни между ними струну. Сильнее натянешь — выше звук', 'Щипни струну пальцем. Возьми её за конец, чтобы перетянуть'],
-  drums: ['Сложи раскрытые ладони рядом и растяни полотно', 'Бей палочками резко вниз'],
+  drums: ['Сложи раскрытые ладони рядом и растяни полотно', 'Вытяни указательный палец, остальные сожми, и появится палочка. Бей резко вниз'],
   synth: ['Сведи пальцы на обеих руках и раскатай клавиши. Шире — больше клавиш', 'Поднеси указательный палец к клавише'],
   harp: ['Сведи пальцы на обеих руках и растяни занавес из струн', 'Проводи по струнам всеми пальцами'],
   trumpet: ['', 'Сведи большой и указательный пальцы, чтобы дуть. Выше рука — выше нота'], theremin: ['', 'Ближе к антенне — выше нота. Выше рука — громче'],
@@ -105,7 +105,7 @@ function letGo(P) {
 
 /* ---------- растянуть новое ---------- */
 let str = null, pal = null; // str — щипком или мышкой, pal — ладонями
-const openHand = h => !h.down && h.ext && h.ext[8] && h.ext[12] && h.ext[16] && h.ext[20];
+const openHand = h => !h.down && h.open;
 function build(a, b, done) { // a и b — точки сцены
   const w = Math.abs(a[0] - b[0]), d = hyp(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, yy = (a[1] + b[1]) / 2, lim = Math.max(0, H / 2 / U - ({ synth: .19, harp: .38 }[mode] || 0)), y = cl(yy, -lim, lim), [lo, hi] = LIM[mode]; env.c = cfg[mode];
   const k = Math.min(1, hi / (mode === 'guitar' ? d : w || 1)), v = { guitar: { ax: a[0], ay: a[1], bx: b[0], by: b[1] }, drums: { x, y, R: Math.min(hi, d) / 2 }, synth: { x, y, w: w * k }, harp: { x, y, w: w * k } }[mode];
@@ -184,12 +184,17 @@ function hUp(t) { const P = hPt.get(t.id); t.busy = false; if (!P) return; hPt.d
 
 /* ================= кадр ================= */
 function collect() { // пальцы и палочки обеих рук
-  const F = env.F = [], T = env.T = hands?.tracks || []; env.sticks = []; const sticks = mode === 'drums' && cfg.drums.stick === 'Палочки' && objs.some(o => o.t === 'drums'), r = $('set').hidden ? null : $('set').getBoundingClientRect(), mk = pal?.a;
+  const F = env.F = [], T = env.T = hands ? hands.tracks.filter(h => h.n >= 3) : [], wood = cfg.drums.stick === 'Палочки', r = $('set').hidden ? null : $('set').getBoundingClientRect(); env.sticks = [];
   for (const h of T) {
-    const nw = h.n !== h.seenN, d = Math.max(.008, h.dt || .03); h.seenN = h.n; h.stick = null; if (h.n < 3 || h.down || mk || env.now < (h.free || 0)) continue; // щипок и растягивание — не игра
-    for (const k of [8, 12, 16, 20, 4]) { const [x, y] = h.pts[k], [px, py] = nw ? h.prev[k] : h.pts[k]; if (r && x > r.left && y > r.top && y < r.bottom) continue; F.push({ id: h.id + ':' + k, tip: k, x, y, px, py, vx: (x - px) / d / U, vy: (y - py) / d / U, ext: h.ext[k] }); }
-    const j = k => sticks ? [k[9][0] + (k[9][0] - k[0][0]) * 1.25, k[9][1] + (k[9][1] - k[0][1]) * 1.25] : k[8], [x, y] = j(h.pts), [px, py] = j(h.prev); if (sticks) h.stick = [h.pts[0], [x, y]]; if (nw) env.sticks.push({ id: h.id, x, y, px, py, vx: (x - px) / d / U, vy: (y - py) / d / U });
+    const old = h.cp, nw = h.n !== h.cn, d = nw && h.ct ? Math.max(.008, (h.time - h.ct) / 1000) : .033; if (nw) { h.cp = h.pts; h.cn = h.n; h.ct = h.time; } const was = nw && old ? old : h.pts;
+    if (h.down || pal?.a || env.now < (h.free || 0)) { h.sp = null; continue; } // щипок и растягивание — не игра
+    for (const k of [8, 12, 16, 20, 4]) { const [x, y] = h.pts[k], [px, py] = was[k]; if (r && x > r.left && x < r.right && y > r.top && y < r.bottom) continue; F.push({ id: h.id + ':' + k, tip: k, x, y, px, py, vx: (x - px) / d / U, vy: (y - py) / d / U, ext: h.ext[k] }); }
+    if (mode === 'drums' && wood && !h.point) { h.sp = null; continue; } // палочка есть только при вытянутом указательном
+    const p = mode === 'drums' && wood ? rod(h, h.pts)[1] : h.pts[8], q0 = nw && h.sp ? h.sp : p; h.sp = p; if (nw) env.sticks.push({ id: h.id, x: p[0], y: p[1], px: q0[0], py: q0[1], vx: (p[0] - q0[0]) / d / U, vy: (p[1] - q0[1]) / d / U });
   }
+}
+function rod(h, k) { // палочка продолжает указательный палец; длина зависит от кисти, а не от ракурса, поэтому не мигает
+  const a = [k[8][0] - k[5][0], k[8][1] - k[5][1]], b = [k[5][0] - k[0][0], k[5][1] - k[0][1]], x = a[0] * .75 + b[0] * .25, y = a[1] * .75 + b[1] * .25, l = hyp(x, y) || 1, n = h.s * 1.15; return [k[6], [k[8][0] + x / l * n, k[8][1] + y / l * n]];
 }
 const ease = t => t * t * (3 - 2 * t);
 function ghost(now) { // пока пусто, сцена сама показывает движение
@@ -203,21 +208,24 @@ let last = 0, fT = 0, fN = 0;
 function frame(t) {
   requestAnimationFrame(frame); dt = Math.min(.1, (t - last) / 1000 || .016); last = t; env.now = t / 1000; const now = env.now;
   if (!camOn) return heroDraw(now); fN++; if (now - fT > 2) { const f = fN / (now - fT); if (fT && !document.hidden && f < 36 && q > .5) { q -= .14; resize(); } fT = now; fN = 0; }
-  if (now > tipT && !$('tip').hidden) tip(''); hands.frame(t); palms(hands.tracks); collect(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.translate(CX, CY); g.scale(U, U);
+  if (now > tipT && !$('tip').hidden) tip(''); hands.frame(); palms(hands.tracks.filter(h => h.n >= 3)); collect(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.translate(CX, CY); g.scale(U, U);
   ghost(now); for (const o of objs) { env.c = cfg[o.t]; if (![...grabs.values()].some(G => G.o === o)) INS[o.t].step(o, env); }
   for (const o of objs) { env.c = cfg[o.t]; if (INS[o.t].art) { g.save(); g.translate(o.x, o.y); g.scale(o.s, o.s); INS[o.t].art(g); INS[o.t].live(g, o, env); g.restore(); } else if (o.t === 'trumpet') { g.save(); g.translate(o.x, o.y); g.scale(o.s, o.s); INS.trumpet.live(g, o, env); g.restore(); } else INS[o.t].live(g, o, env); }
   if (str) preview(S(str.a.x, str.a.y), S(str.b.x, str.b.y)); if (pal?.p) { preview(...pal.p); if (pal.k > 0) { const { o } = build(...pal.p); neon(g, C.ye, .008, p => p.ellipse(o.x, o.y, o.R + .03, (o.R + .03) * .36, 0, -Math.PI / 2, -Math.PI / 2 + 6.283 * pal.k)); } }
   fx = fx.filter(f => now - f.t < .5); for (const f of fx) { const u = (now - f.t) / .5; g.beginPath(); g.ellipse(f.x, f.y, f.r * (1 + u * .9), f.r * (1 + u * .9) * f.a, 0, 0, 7); g.strokeStyle = f.c; g.globalAlpha = (1 - u) ** 2 * f.v; g.lineWidth = (1.5 + 2.5 * (1 - u) * f.v) / U; g.stroke(); } g.globalAlpha = 1;
   if (loop.len) $('loopP').style.transform = `scaleX(${loop.layers.length ? ((clock() - loop.t0) % loop.len) / loop.len : 0})`; drawHands();
 }
+let dirty = false;
 function drawHands() {
-  hg.setTransform(dpr, 0, 0, dpr, 0, 0); hg.clearRect(0, 0, W, H); hg.lineCap = hg.lineJoin = 'round'; const tips = mode === 'harp' || (mode === 'synth' && cfg.synth.fing === 'Все пальцы') ? [8, 12, 16, 20] : [8], dot = (x, y, r, c, a = 1) => { hg.beginPath(); hg.arc(x, y, r, 0, 7); hg.globalAlpha = a; hg.fillStyle = c; hg.fill(); hg.globalAlpha = 1; };
-  for (const t of hands.tracks) {
-    for (const [w, c] of [[5, 'rgba(6,9,26,.3)'], [1.5, 'rgba(63,227,255,.6)']]) { hg.lineWidth = w; hg.strokeStyle = c; for (const l of LINKS) { hg.beginPath(); for (const i of l) hg.lineTo(...t.pts[i]); hg.stroke(); } }
-    if (t.stick) { const [a, b] = t.stick, m = [a[0] + (b[0] - a[0]) * .22, a[1] + (b[1] - a[1]) * .22]; for (const [w, c] of [[11, '#ffe15a'], [7.5, '#0a0f2a']]) { hg.beginPath(); hg.moveTo(...m); hg.lineTo(...b); hg.lineWidth = w; hg.strokeStyle = c; hg.stroke(); } dot(...b, 8, '#ffe15a'); dot(...b, 5.5, '#0a0f2a'); }
-    else if (t.down) dot(t.rx, t.ry, 7, '#fff'); else for (const k of tips) dot(...t.pts[k], t.ext?.[k] ? 6 : 3.5, '#ff4fa3', t.ext?.[k] ? 1 : .5);
-    if (t.cur || hPt.get(t.id)?.mode === 'ui') { if (hyp(t.x - t.rx, t.y - t.ry) > 26) { hg.beginPath(); hg.moveTo(t.rx, t.ry); hg.lineTo(t.x, t.y); hg.setLineDash([2, 8]); hg.lineWidth = 2; hg.strokeStyle = '#ff4fa3'; hg.stroke(); hg.setLineDash([]); } hg.beginPath(); hg.arc(t.x, t.y, t.down ? 8 : 10 + t.gap * 14, 0, 7); hg.lineWidth = 2.5; hg.strokeStyle = '#ff4fa3'; hg.stroke(); }
-  }
+  const A = hands.tracks; if (!A.length && !dirty) return; dirty = A.length > 0; hg.setTransform(hd, 0, 0, hd, 0, 0); hg.clearRect(0, 0, W, H); hg.lineCap = hg.lineJoin = 'round';
+  const many = mode === 'harp' || (mode === 'synth' && cfg.synth.fing === 'Все пальцы'), dot = (x, y, r, c) => { hg.beginPath(); hg.arc(x, y, r, 0, 7); hg.fillStyle = c; hg.fill(); };
+  for (const t of A) {
+    const k = hands.tk.glide(t, dt); if (t.vis < .02) continue; hg.globalAlpha = t.vis; const p = new Path2D(); for (const l of LINKS) l.forEach((i, j) => j ? p.lineTo(...k[i]) : p.moveTo(...k[i]));
+    hg.lineWidth = 5; hg.strokeStyle = 'rgba(6,9,26,.32)'; hg.stroke(p); hg.lineWidth = 1.6; hg.strokeStyle = 'rgba(63,227,255,.7)'; hg.stroke(p); for (const i of [0, 5, 9, 13, 17]) dot(...k[i], 2.4, '#3fe3ff');
+    if (mode === 'drums' && t.point && !t.down && cfg.drums.stick === 'Палочки') { const [a, b] = rod(t, k); for (const [w, c] of [[11, '#ffe15a'], [7.5, '#0a0f2a']]) { hg.beginPath(); hg.moveTo(...a); hg.lineTo(...b); hg.lineWidth = w; hg.strokeStyle = c; hg.stroke(); } dot(...b, 8, '#ffe15a'); dot(...b, 5.5, '#0a0f2a'); }
+    else if (t.down) { dot((k[4][0] + k[8][0]) / 2, (k[4][1] + k[8][1]) / 2, 10, '#ff4fa3'); dot((k[4][0] + k[8][0]) / 2, (k[4][1] + k[8][1]) / 2, 5, '#fff'); } else for (const i of many ? [8, 12, 16, 20] : [8]) if (t.ext[i]) dot(...k[i], 5.5, '#ff4fa3');
+    if (t.cur || hPt.get(t.id)?.mode === 'ui') { t.cx = t.cx === undefined ? t.x : t.cx + (t.x - t.cx) * .5; t.cy = t.cy === undefined ? t.y : t.cy + (t.y - t.cy) * .5; if (hyp(t.cx - t.rx, t.cy - t.ry) > 26) { hg.beginPath(); hg.moveTo(t.rx, t.ry); hg.lineTo(t.cx, t.cy); hg.setLineDash([2, 8]); hg.lineWidth = 2; hg.strokeStyle = '#ff4fa3'; hg.stroke(); hg.setLineDash([]); } hg.beginPath(); hg.arc(t.cx, t.cy, t.down ? 8 : 10 + t.gap * 14, 0, 7); hg.lineWidth = 2.5; hg.strokeStyle = '#ff4fa3'; hg.stroke(); } else t.cx = t.cy = undefined;
+  } hg.globalAlpha = 1;
 }
 
 /* ---------- название, сотканное из нитей ---------- */

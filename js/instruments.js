@@ -19,6 +19,11 @@ const rr = (g, x, y, w, h, r, f) => { g.beginPath(); g.roundRect(x, y, w, h, r);
 const el = (g, x, y, a, b, f) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, T2); if (f) { g.fillStyle = f; g.fill(); } };
 const line = (g, c, w, ...p) => { g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
 const txt = (g, s, x, y, h, c = '#fff', w = 800) => { g.save(); g.translate(x, y); g.scale(h / 20, h / 20); g.font = `${w} 20px Onest,"Segoe UI",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(s, 0, 0); g.restore(); };
+// Картинка про запас: перерисовывается, только когда изменился ключ. Размеры в долях сцены
+function still(g, o, key, w, h, paint) {
+  const m = g.getTransform(), k = Math.hypot(m.a, m.b), id = key + '|' + k.toFixed(1); if (!o.pic || o.pic.id !== id) { const c = o.pic?.c || document.createElement('canvas'); c.width = Math.max(2, Math.ceil(w * k)); c.height = Math.max(2, Math.ceil(h * k)); const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, c.width / 2, c.height / 2); paint(x); o.pic = { id, c, w: c.width / k, h: c.height / k }; }
+  g.drawImage(o.pic.c, -o.pic.w / 2, -o.pic.h / 2, o.pic.w, o.pic.h);
+}
 // струна, которая дрожит после щипка
 function wire(g, x0, y0, x1, y1, w, base, v, now, col) {
   const age = v ? now - v.t : 9, a = age < 2.4 ? v.a * Math.exp(-age * 2.6) : 0, L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
@@ -63,7 +68,10 @@ const drums = {
   plate(o, e) { o.cy = !o.cy; o.born = undefined; o.turn = e.now; this.hit(o, e, .7); e.save(); },
   step(o, e) {
     if (this.fresh(o, e)) { // хлопок ладонью или тычок пальцем в середину
-      if (e.now - o.born > .35) for (const h of e.T) { const q = [e.palm(h), h.pts[8], h.pts[12]].some(p => { const [x, y] = e.S(...p); return this.inside({ ...o, cy: false }, x - o.x, y - o.y, .66); }); if (!q) o.out[h.id] = (o.out[h.id] || 0) + 1; else if (o.out[h.id] > 2) return this.plate(o, e); }
+      if (e.now - o.born > .3) for (const h of e.T) {
+        const into = p => { const [x, y] = e.S(...p); return this.inside({ ...o, cy: false }, x - o.x, y - o.y, .72); }, poke = into(h.pts[8]), slap = into(e.palm(h));
+        if (!poke && !slap) o.out[h.id] = true; else if (o.out[h.id] && ((poke && h.point) || (slap && h.open && Math.hypot(...h.vel) / e.U > .75))) return this.plate(o, e);
+      }
       return;
     }
     for (const s of e.sticks) { // удар — это движение вниз через поверхность
@@ -74,8 +82,9 @@ const drums = {
     }
   },
   live(g, o, e) {
-    const k = this.kind(o), r = this.r(o), K = C[k[4]], t = o.hit ? e.now - o.hit.t : 9, N = (w, p, f, a) => neon(g, K, w, p, f, a), fr = this.fresh(o, e);
+    const k = this.kind(o), r = this.r(o), K = C[k[4]], t = o.hit ? e.now - o.hit.t : 9, fr = this.fresh(o, e), calm = o.cy || o.born === undefined || e.now - o.born - WINDOW > .4; if (calm && !o.cy) o.born = undefined;
     g.save(); g.translate(o.x, o.y); if (o.cy) { const tw = o.turn ? Math.max(0, 1 - (e.now - o.turn) * 3) : 0; g.rotate((t < 1.6 ? Math.sin(t * 15) * Math.exp(-t * 2.6) * .17 * o.hit.v * o.hit.d : 0) + tw * .5); } else if (t < .4) g.translate(0, .014 * o.hit.v * Math.exp(-t * 22));
+    const body = g => { const N = (w, p, f, a) => neon(g, K, w, p, f, a);
     if (o.cy) {
       const q = .24, disc = y => { N(.008, O(0, y, r, r * q), INKY); for (const [m, a] of [[.78, .45], [.56, .35], [.36, .3]]) N(.0035, O(0, y, r * m, r * q * m), 0, a); N(.006, O(0, y - r * .03, r * .17, r * .065), DEEP); };
       if (k[1] === 'hat') disc(r * .3); disc(0); N(.006, L([0, -r * .06], [0, -r * .17]));
@@ -84,7 +93,8 @@ const drums = {
       if (gr > .02) { g.beginPath(); g.moveTo(-r, 0); g.lineTo(-r, h); g.ellipse(0, h, r, r * q, 0, Math.PI, 0, true); g.lineTo(r, 0); g.closePath(); g.fillStyle = INKY; g.fill(); N(.008, arc(h)); N(.007, L([-r, 0], [-r, h])); N(.007, L([r, 0], [r, h])); for (let i = 0; i < 5; i++) { const a = Math.PI * (.12 + i * .19), x = r * Math.cos(a), y = r * q * Math.sin(a); N(.0045, L([x, y + .02 * gr], [x, y + h * .9]), 0, .4); } }
       N(.0095, O(0, 0, r, r * q), 'rgba(12,18,46,.66)'); if (!fr) N(.0045, O(0, 0, r * .9, r * q * .88), 0, .5);
       if (fr) { weave(g, K, r, q, e.now); const left = 1 - (e.now - o.born) / WINDOW; neon(g, C.ye, .007, p => p.ellipse(0, 0, r + .03, (r + .03) * q, 0, -Math.PI / 2, -Math.PI / 2 + T2 * left)); }
-    }
+    } };
+    if (calm) still(g, o, k[1] + r.toFixed(3) + !!o.cy, r * 2 + .08, r * 2.9 + .08, body); else body(g);
     if (t < .35) { g.save(); g.globalAlpha = Math.exp(-t * 12) * o.hit.v * .5; el(g, 0, 0, r * .95, r * (o.cy ? .24 : .34), K); g.restore(); }
     g.restore();
   },
@@ -108,8 +118,10 @@ const synth = {
   quiet(o, e) { for (const id of o.on?.keys() || []) e.emit('off', 's' + o.id + id); o.on?.clear(); },
   live(g, o, e) {
     const n = this.n(o), X = this.W(o), on = new Set([...(o.on?.values() || [])].map(q => q.m)), b = 12 * (+e.c.oct + 1), sc = e.c.keys === 'По гамме'; g.save(); g.translate(o.x, o.y); g.scale(o.s, o.s);
+    still(g, o, [n, b, sc, e.g.root, e.g.scale, ...on].join(), X * 2 + .06, KH * 2 + .06, g => {
     for (let i = 0; i < n; i++) { const m = sc ? step(b + e.g.root, e.g.scale, i) : b + 12 * Math.floor(i / 7) + WH[i % 7], x = -X + i * KW, p = on.has(m); neon(g, p || sc ? tint(m) : C.cy, p ? .008 : .0055, B(x + .004, -KH, KW - .008, KH * 2, [.008, .008, .016, .016]), p ? tint(m, 62, .55) : INKY, p ? 1 : .8); txt(g, note(m), x + KW / 2, KH - .035, .03, p ? '#fff' : '#a9dcf2', 700); }
-    if (!sc) for (let j = 0; j < n - 1; j++) if (BL[j % 7] !== undefined) { const m = b + 12 * Math.floor(j / 7) + BL[j % 7], p = on.has(m); neon(g, p ? tint(m) : C.pk, p ? .008 : .006, B(-X + (j + .71) * KW, -KH, KW * .58, KH * 1.16, [.006, .006, .01, .01]), p ? tint(m, 58, .85) : '#0b0f2c'); } g.restore();
+    if (!sc) for (let j = 0; j < n - 1; j++) if (BL[j % 7] !== undefined) { const m = b + 12 * Math.floor(j / 7) + BL[j % 7], p = on.has(m); neon(g, p ? tint(m) : C.pk, p ? .008 : .006, B(-X + (j + .71) * KW, -KH, KW * .58, KH * 1.16, [.006, .006, .01, .01]), p ? tint(m, 58, .85) : '#0b0f2c'); }
+    }); g.restore();
   },
 };
 
