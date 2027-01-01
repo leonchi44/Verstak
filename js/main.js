@@ -70,6 +70,11 @@ const has = () => objs.some(o => o.t === mode), guide = () => tip(SAY[mode][has(
 $('dl').onclick = e => { const m = e.target.closest('button')?.dataset.m; if (m) { audio(); setMode(m); } };
 $('bHelp').onclick = () => tip(SAY[mode].filter(Boolean).join('. '), 10);
 $('bDel').onclick = () => { const o = [...objs].reverse().find(o => KEEP[o.t]); if (o) { drop(o); blip(200); guide(); } };
+let gone = null; // убранное можно вернуть вторым нажатием
+$('bAll').onclick = () => {
+  const now = env.now, mine = objs.filter(o => KEEP[o.t]); if (gone && now < gone.t && !mine.length) { store.set('airloom-items', gone.v); gone = null; restore(); tip('Вернул всё обратно', 3); return; }
+  if (!mine.length) return guide(); gone = { v: store.get('airloom-items', []), t: now + 8 }; grabs.clear(); str = pal = null; for (const o of mine) drop(o); blip(200); tip('Всё убрано. Нажми ещё раз, чтобы вернуть', 8); setTimeout(() => { if (gone && env.now >= gone.t) { gone = null; if (camOn && !has()) guide(); } }, 8200);
+};
 const blip = f => { if (E) E.pluck('ui', 69 + 12 * Math.log2(f / 440), .25, 'Нейлон', 0); };
 
 /* ---------- взять, перенести, перетянуть ---------- */
