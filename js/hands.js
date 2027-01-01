@@ -1,4 +1,4 @@
-// AR: камера, распознавание рук (MediaPipe) и жест «щипок».
+// Камера, распознавание рук (MediaPipe) и жест «щипок».
 const BASE = new URL('../vision/', import.meta.url).href;
 let lm = null, loading = null;
 
@@ -30,15 +30,15 @@ export function loadHands(onProgress) {
 
 // Фильтр «один евро»: гасит дрожь, но не тормозит быстрые движения
 class Euro {
-  constructor() { this.x = null; this.d = 0; }
+  constructor(c = 1.3, b = .008) { this.x = null; this.d = 0; this.c = c; this.b = b; }
   f(v, dt) {
     if (this.x === null) return this.x = v;
     const al = c => 1 / (1 + 1 / (2 * Math.PI * c * dt));
     this.d += al(1) * ((v - this.x) / dt - this.d);
-    return this.x += al(1.3 + .008 * Math.abs(this.d)) * (v - this.x);
+    return this.x += al(this.c + this.b * Math.abs(this.d)) * (v - this.x);
   }
 }
-const LINKS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 13, 17], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20]];
+export const LINKS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 13, 17], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20]];
 let uid = 0;
 
 export class Hands {
@@ -46,7 +46,7 @@ export class Hands {
   async start(facing = 'user') {
     this.stop();
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('нет камеры'), { name: 'NotFoundError' });
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 } } });
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 60 } } });
     this.mirror = facing === 'user'; this.v.style.transform = this.mirror ? 'scaleX(-1)' : '';
     this.v.srcObject = this.stream; await this.v.play();
   }
@@ -64,12 +64,14 @@ export class Hands {
     const dt = Math.min(.2, Math.max(.008, (now - this.t) / 1000)); this.t = now;
     const free = new Set(this.tracks);
     for (let i = 0; i < r.landmarks.length; i++) {
-      const pts = r.landmarks[i].map(p => [X(p.x), Y(p.y)]), w = r.worldLandmarks[i];
+      const raw = r.landmarks[i].map(p => [X(p.x), Y(p.y)]), w = r.worldLandmarks[i];
       let best = null, bd = W * .22;
-      for (const t of free) { const d = Math.hypot(t.pts[9][0] - pts[9][0], t.pts[9][1] - pts[9][1]); if (d < bd) { bd = d; best = t; } }
-      const t = best || { id: 'h' + ++uid, fx: new Euro(), fy: new Euro(), fa: new Euro(), down: false, a: 0 };
+      for (const t of free) { const d = Math.hypot(t.pts[9][0] - raw[9][0], t.pts[9][1] - raw[9][1]); if (d < bd) { bd = d; best = t; } }
+      const t = best || { id: 'h' + ++uid, fx: new Euro(), fy: new Euro(), fa: new Euro(), down: false, a: 0, n: 0, fl: Array.from({ length: 42 }, () => new Euro(3.2, .02)) };
       if (best) free.delete(best); else this.tracks.push(t);
-      t.pts = pts; t.seen = now; t.mx = pts[9][0]; t.my = pts[9][1];
+      const pts = raw.map((q, j) => [t.fl[j * 2].f(q[0], dt), t.fl[j * 2 + 1].f(q[1], dt)]); t.prev = t.pts || pts; t.pts = pts; t.seen = now; t.dt = dt; t.n++;
+      const D3 = (a, b) => Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y, w[a].z - w[b].z); // выпрямлен ли палец
+      t.ext = { 4: true }; for (const q of [8, 12, 16, 20]) t.ext[q] = D3(q, 0) > D3(q - 2, 0) * 1.06; t.mx = pts[9][0]; t.my = pts[9][1];
       t.rx = (pts[4][0] + pts[8][0]) / 2; t.ry = (pts[4][1] + pts[8][1]) / 2;
       // К краям курсор уходит дальше руки: так до любой кнопки можно дотянуться, не выходя из кадра
       const far = (v, S) => { const u = v / S * 2 - 1; return Math.min(S - 3, Math.max(3, (u * (1 + .55 * u * u) + 1) / 2 * S)); };
@@ -81,17 +83,6 @@ export class Hands {
       else if (t.down && g > .046) { t.off = (t.off || 0) + 1; if (t.off > 1) { t.down = false; t.off = 0; this.cb.up(t); } else this.cb.move(t); }
       else { t.off = 0; this.cb.move(t); }
     }
-    for (const t of free) if (now - t.seen > 280) { this.tracks.splice(this.tracks.indexOf(t), 1); if (t.down) { t.down = false; this.cb.up(t); } this.cb.gone?.(t); }
-  }
-  draw(c) {
-    const g = c.getContext('2d'), r = Math.min(devicePixelRatio, 2), W = innerWidth, H = innerHeight;
-    if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
-    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
-    for (const t of this.tracks) {
-      for (const [w, col] of [[7, 'rgba(23,33,43,.28)'], [3, 'rgba(255,255,255,.8)']]) { g.lineWidth = w; g.strokeStyle = col; for (const l of LINKS) { g.beginPath(); for (const i of l) g.lineTo(...t.pts[i]); g.stroke(); } }
-      if (Math.hypot(t.x - t.rx, t.y - t.ry) > 26) { g.beginPath(); g.moveTo(t.rx, t.ry); g.lineTo(t.x, t.y); g.setLineDash([2, 8]); g.lineWidth = 3; g.strokeStyle = '#ff5a1f'; g.stroke(); g.setLineDash([]); }
-      const R = t.down ? 9 : 11 + t.gap * 16;
-      g.beginPath(); g.arc(t.x, t.y, R, 0, 7); g.lineWidth = 3.5; g.strokeStyle = '#ff5a1f'; if (t.down) { g.fillStyle = '#ff5a1f'; g.fill(); g.strokeStyle = '#fff'; } g.stroke();
-    }
+    for (const t of free) if (now - t.seen > 200) { this.tracks.splice(this.tracks.indexOf(t), 1); if (t.down) { t.down = false; this.cb.up(t); } this.cb.gone?.(t); }
   }
 }

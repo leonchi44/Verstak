@@ -1,9 +1,8 @@
-// Офлайн: сначала сеть (чтобы обновления приходили сразу), без сети — сохранённая копия.
-// Большие файлы AR (vision/) сохраняются при первом включении камеры и дальше берутся из копии.
-const C = 'verstak-1', V = 'verstak-vision-1';
-const CORE = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'fonts/onest.css', 'js/main.js', 'js/parts.js', 'js/sim.js', 'js/sketch.js', 'js/examples.js', 'js/ar.js', 'vendor/three.module.js', 'vendor/controls/OrbitControls.js', 'vendor/environments/RoomEnvironment.js', 'vendor/geometries/RoundedBoxGeometry.js', 'fonts/onest-cyrillic-0.woff2', 'fonts/onest-latin-1.woff2'];
+// Офлайн: сначала сеть, без сети — сохранённая копия. Большие файлы распознавания рук качаются один раз.
+const C = 'airloom-1', V = 'verstak-vision-1'; // те же файлы рук, что были у «Верстака»: заново не качаем
+const CORE = ["./", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "fonts/onest-cyrillic-0.woff2", "fonts/onest-latin-1.woff2", "fonts/onest.css", "fonts/unbounded-latin.woff2", "js/audio.js", "js/hands.js", "js/instruments.js", "js/main.js"];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('verstak-') && n !== C && n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => /^(verstak|airloom)-/.test(n) && n !== C && n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const big = u.pathname.includes('/vision/');
