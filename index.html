@@ -3,45 +3,49 @@
 <head>
 <meta charset="utf-8">
 <title>Airloom</title>
-<meta name="description" content="Airloom: играй на гитаре, барабанах, синтезаторе, трубе, арфе и терменвоксе прямо в воздухе перед камерой.">
+<meta name="description" content="Airloom: играй на гитаре, барабанах, синтезаторе, трубе, арфе и терменвоксе руками в воздухе перед камерой.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="fonts/onest.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="theme-color" content="#0c1b40">
+<meta name="theme-color" content="#060919">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Airloom">
 <meta property="og:title" content="Airloom">
 <meta property="og:description" content="Инструменты, на которых играют в воздухе">
 <style>
-:root{color-scheme:dark;--bg:#0e2048;--ink:#eef3ff;--soft:#1f3a72;--mut:#b4c4e6;--line:#4a6fb8;--deep:#081531;--hot:#ff6f5e;--on:#0b1633;--c:16px}
+:root{color-scheme:dark;--bg:#0a0f2a;--ink:#f1f5ff;--soft:#0f1638;--mut:#aab8e0;--line:#3fe3ff;--deep:#060919;--hot:#ff4fa3;--c:16px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.45 Onest,"Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
-button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 16px;--c:11px}
+button{cursor:pointer;min-height:44px;padding:0 16px;--c:11px;--bb:#0c1230d9;--bc:#3fe3ffa6}
+button:hover{--bb:#15204f}
 /* срезанные углы: левый верхний и правый нижний */
-button,.card,#set,#toast div,#ot,dialog{clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
-#set,#toast div,#ot,dialog{border:2px solid var(--line);background:linear-gradient(135deg,var(--line) calc(var(--c)*.7071 + 2px),#0000 0) border-box,linear-gradient(315deg,var(--line) calc(var(--c)*.7071 + 2px),#0000 0) border-box,var(--bg)}
+button,.card,#set,#toast div,#ot,dialog,#gate>div{clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+/* неоновая рамка тонкой линией, вместе со срезами */
+button,.card,#set,#toast div,#ot,dialog,#gate>div{border:1.5px solid var(--bc);background:linear-gradient(135deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,linear-gradient(315deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,var(--bb)}
+#set,#toast div,#ot,dialog,#gate>div{--bb:#0a0f2af2;--bc:#3fe3ff}
+[aria-pressed=true]{--bb:#4a1038!important;--bc:#ff4fa3!important;color:#fff}
 :focus-visible{outline:3px solid #fff;outline-offset:-5px}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 h1,h2,h3,p{margin:0}[hidden]{display:none!important}
 .hot{box-shadow:inset 0 0 0 3px #fff!important}
-.main{background:var(--hot)!important;color:var(--on)!important;font-weight:800}
+.main{--bb:#ff4fa3!important;--bc:#ff4fa3!important;color:#1a0410;font-weight:800}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
 #cam,#st,#hands{position:fixed;inset:0;width:100%;height:100%}
-#cam{object-fit:cover;filter:brightness(.8) saturate(.9)}
+#cam{object-fit:cover;filter:brightness(.66) saturate(.8)}
 #st{touch-action:none}#hands{pointer-events:none;z-index:40}
-body{background:radial-gradient(90% 70% at 50% 38%,#1c3a7c,#0c1b40 62%,#081531)}
-.bar{position:fixed;inset:0 0 auto;height:62px;display:flex;align-items:center;gap:8px;padding:0 12px;z-index:5;background:linear-gradient(#081531e6,#08153100)}
-.bar button{background:#1f3a72e6;display:flex;align-items:center;gap:8px;font-weight:600}
-.bar button[aria-pressed=true]{background:var(--hot);color:var(--on)}
+body{background:#060919}
+.bar{position:fixed;inset:0 0 auto;height:62px;display:flex;align-items:center;gap:8px;padding:0 12px;z-index:5;background:linear-gradient(#060919e0,#06091900)}
+.bar button{display:flex;align-items:center;gap:8px;font-weight:600}
+.bar.dim>:not(#bMenu,b,#bHelp){visibility:hidden}
 .bar b{font:800 19px/1 Unbounded,Onest,sans-serif;margin:0 6px}
 .sp{flex:1}
 #loopP{position:fixed;left:0;top:0;height:4px;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--hot);z-index:6}
@@ -61,73 +65,77 @@ body{background:radial-gradient(90% 70% at 50% 38%,#1c3a7c,#0c1b40 62%,#081531)}
   <button id="bClr" hidden title="Убрать последний слой" aria-label="Убрать последний слой"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
   <button id="bArr" aria-pressed="false" title="Расставить" aria-label="Расставить"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span class="l">Расставить</span></button>
   <button id="bSet" aria-pressed="false" title="Настройки" aria-label="Настройки"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4.5v5h6v-5zM5 14.5v5h6v-5z"/></svg><span class="l">Звук</span></button>
-  <button id="bCam" aria-pressed="false" title="Камера" aria-label="Камера"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4z"/></svg></button>
   <button id="bHelp" title="Как играть" aria-label="Как играть"><svg class="i" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.1"/></svg></button>
 </header>
 <div id="loopP"></div>
 
 <style>
-#menu{position:fixed;inset:0;z-index:10;overflow-y:auto;background:radial-gradient(110% 60% at 50% 0,#1a3676,#0c1b40 60%,#081531);display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.ar #menu{background:linear-gradient(#0c1b40f2,#081531e0)}
+#menu{position:fixed;inset:0;z-index:10;overflow-y:auto;background:linear-gradient(#0b1136,#060919 55%);display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.ar #menu{background:#060919e0}
 #hero{width:100%;height:clamp(190px,42vh,400px);flex:none;display:block;touch-action:pan-y}
 #menu p.t{text-align:center;font-size:clamp(17px,2.2vw,22px);padding:0 20px;max-width:44ch;margin:0 auto 22px;text-wrap:balance}
 #cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:0 max(16px,calc(50vw - 640px)) 20px;width:100%}
-.card{position:relative;--c:20px;background:var(--soft);display:flex;flex-direction:column;transition:background .15s}
-.card:hover{background:#2c4f96}
+.card{position:relative;--c:20px;--bb:#0a0f2ae6;display:flex;flex-direction:column}
+.card:hover{--bb:#121a45}
+.card[data-t=synth]{--bc:#3fe3ff}.card[data-t=guitar]{--bc:#ff9d52}.card[data-t=drums]{--bc:#ff4fa3}.card[data-t=trumpet]{--bc:#ffe15a}.card[data-t=harp]{--bc:#a583ff}.card[data-t=theremin]{--bc:#46f5b0}
+.card>button{border:0;background:none}
 .card>button:first-child{padding:10px 12px 14px;min-height:0;flex:1;text-align:left;display:flex;flex-direction:column;--c:20px}
 .card canvas{width:100%;aspect-ratio:1/.92;display:block;pointer-events:none}
 .card strong{font-size:18px;line-height:1.15;font-weight:800;margin-top:6px}.card small{font-size:14px;line-height:1.3;color:var(--mut);margin-top:4px}
-.card .add{background:#14295a;font-weight:600;font-size:15px;min-height:46px;--c:0px}
-.card.on{box-shadow:inset 0 0 0 3px var(--hot)}
+.card .add{border-top:1.5px solid var(--bc);font-weight:600;font-size:15px;min-height:46px;--c:0px}.card .add:hover{background:#1a2456}
+.card.on{--bb:#1a2150}.card.on strong::after{content:'На сцене';display:block;font-size:13px;font-weight:600;color:var(--bc)}
 #menu .foot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 16px 28px;margin-top:auto}
-#menu .foot button{background:var(--soft);font-weight:600}
+#menu .foot button{font-weight:600}
 @media(max-width:1000px){#cards{grid-template-columns:repeat(3,minmax(0,1fr))}.card canvas{aspect-ratio:1/.7}}
-@media(max-width:560px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card small{font-size:13px}}
+@media(max-width:560px){#hero{height:190px}#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card small{font-size:13px}}
 </style>
 <main id="menu">
   <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Airloom</h1>
   <canvas id="hero" aria-hidden="true"></canvas>
-  <p class="t">Включи камеру, выбери инструмент и играй на нём прямо в воздухе.</p>
+  <p class="t">Выбери инструмент, и он появится в воздухе перед тобой. Играй руками, камера их увидит.</p>
   <div id="cards"></div>
-  <div class="foot"><button id="mBack" class="main" hidden>Вернуться на сцену</button><button id="mNoCam">Играть без камеры</button><button id="mHelp">Как играть</button></div>
+  <div class="foot"><button id="mBack" class="main" hidden>Вернуться на сцену</button><button id="mHelp">Как играть</button></div>
 </main>
 
 <style>
 #set{position:fixed;right:12px;top:78px;width:min(350px,calc(100vw - 24px));max-height:calc(100% - 92px);overflow-y:auto;z-index:7;--c:22px;padding:14px 16px 20px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #set h2{font-size:19px;font-weight:800;margin:16px 0 2px}#set h2:first-of-type{margin-top:2px}
-.x{position:absolute;right:8px;top:6px;padding:0;width:50px;min-height:50px;display:grid;place-items:center;background:var(--soft)}
+.x{position:absolute;right:8px;top:6px;padding:0;width:50px;min-height:50px;display:grid;place-items:center}
 .f{margin-top:10px}.f b,.f label{display:block;font-weight:600;font-size:14px;color:var(--mut);margin-bottom:5px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:0 12px;background:var(--soft);font-size:15px;font-weight:600}.chips button[aria-pressed=true]{background:var(--hot);color:var(--on)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:0 12px;font-size:15px;font-weight:600}
 .ar .chips button{min-height:50px}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot)}
-#ot{position:fixed;z-index:6;display:flex;gap:6px;padding:8px;transform:translateX(-50%)}#ot button{background:var(--soft);font-weight:600;min-height:50px}#ot .s{font-size:26px;width:58px;padding:0}
+#ot{position:fixed;z-index:6;display:flex;gap:6px;padding:8px;transform:translateX(-50%)}#ot button{font-weight:600;min-height:50px}#ot .s{font-size:26px;width:58px;padding:0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;display:grid;gap:8px;justify-items:center;width:min(94vw,620px);pointer-events:none}
 #toast div{padding:12px 20px;font-weight:600;text-align:center;--c:12px}
 .arr #toast{bottom:auto;top:84px}
-#toast .bad{background:var(--hot);border-color:var(--hot);color:var(--on)}
+#toast .bad{--bc:#ff4fa3}
 #load progress{display:block;width:100%;height:8px;margin-top:8px;accent-color:var(--hot)}
 dialog{padding:24px;--c:28px;color:var(--ink);width:min(760px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow-y:auto;position:fixed;inset:0;margin:auto;z-index:20;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 dialog h2{font-size:26px;line-height:1.1;font-weight:800;padding-right:60px}
-#veil{position:fixed;inset:0;background:#050d22b0;z-index:19}
-dl{display:grid;gap:10px;margin:16px 0 0}dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:14px;border-top:1px solid var(--line);padding-top:10px}dt{font-weight:800}dd{margin:0}
+#veil{position:fixed;inset:0;background:#03050fb8;z-index:19}
+#gate{position:fixed;inset:0;z-index:4;display:grid;place-items:center;padding:72px 16px 16px;background:#060919}
+#gate>div{--c:26px;padding:34px 30px;max-width:520px;text-align:center;display:grid;gap:12px;justify-items:center}
+#gate b{font-size:28px;line-height:1.1;font-weight:800}#gate p{color:var(--mut)}#gate .r{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+dl{display:grid;gap:10px;margin:16px 0 0}dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:14px;border-top:1px solid #2a4f86;padding-top:10px}dt{font-weight:800}dd{margin:0}
 @media(max-width:560px){dl div{grid-template-columns:1fr;gap:2px}}
 </style>
 <aside id="set" hidden aria-label="Настройки звука"></aside>
 <div id="ot" hidden><button class="s" data-z="-1" aria-label="Меньше">−</button><button class="s" data-z="1" aria-label="Больше">+</button><button data-z="x">Убрать</button><button data-z="r">Всё на места</button></div>
+<section id="gate" hidden aria-live="polite"><div><svg class="i" style="width:64px;height:64px;stroke-width:1.2;color:#3fe3ff" viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4z"/></svg><b id="gT"></b><p id="gP"></p><span class="r"><button class="main" id="gTry">Попробовать ещё раз</button><button id="gMenu">К инструментам</button></span></div></section>
 <div id="veil" hidden></div>
 <dialog id="help" aria-labelledby="hT"><button class="x" id="hX" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <h2 id="hT">Как играть</h2>
   <dl>
-    <div><dt>Синтезатор</dt><dd>Поднеси указательный палец к клавише. Звучит, пока палец на ней. Согни палец, и он перестанет нажимать. Клавиатура: A W S E D F и дальше.</dd></div>
-    <div><dt>Гитара</dt><dd>Одна рука держится над грифом и выбирает аккорд, другая проводит пальцем по струнам у отверстия. Быстрее движение — громче звук. Клавиатура: 1–6 и пробел.</dd></div>
-    <div><dt>Барабаны</dt><dd>Из каждой руки растёт палочка. Резко махни вниз, чтобы ударить. Клавиатура: пробел, S D F G H J K.</dd></div>
-    <div><dt>Труба</dt><dd>Сведи большой и указательный пальцы — труба дует. Поднимай и опускай руку, чтобы менять ноту. В режиме «Настоящая» пальцы другой руки нажимают три клапана. Клавиатура: 1–8.</dd></div>
-    <div><dt>Арфа</dt><dd>Проводи пальцами поперёк струн, работают все десять. Клавиатура: A S D F и дальше.</dd></div>
+    <div><dt>Синтезатор</dt><dd>Поднеси указательный палец к клавише. Звучит, пока палец на ней. Согни палец, и он перестанет нажимать.</dd></div>
+    <div><dt>Гитара</dt><dd>Одна рука держится над грифом и выбирает аккорд, другая проводит пальцем по струнам у отверстия. Быстрее движение — громче звук.</dd></div>
+    <div><dt>Барабаны</dt><dd>Из каждой руки растёт палочка. Резко махни вниз, чтобы ударить.</dd></div>
+    <div><dt>Труба</dt><dd>Сведи большой и указательный пальцы — труба дует. Поднимай и опускай руку, чтобы менять ноту. В режиме «Настоящая» пальцы другой руки нажимают три клапана.</dd></div>
+    <div><dt>Арфа</dt><dd>Проводи пальцами поперёк струн, работают все десять.</dd></div>
     <div><dt>Терменвокс</dt><dd>Рука ближе к антенне — выше нота, рука выше — громче. Второй рукой можно управлять громкостью отдельно.</dd></div>
     <div><dt>Кнопки</dt><dd>Наведи руку на кнопку, она подсветится. Сведи большой и указательный пальцы, чтобы нажать.</dd></div>
     <div><dt>Расставить</dt><dd>Щипком возьми инструмент или отдельный барабан и перенеси. Возьмись двумя руками и разведи их, чтобы увеличить.</dd></div>
     <div><dt>Петля</dt><dd>Нажми и играй: запись начнётся с первой ноты. Нажми ещё раз, и кусочек заиграет по кругу. Потом можно добавить новый слой другим инструментом.</dd></div>
-    <div><dt>Без камеры</dt><dd>Всё работает мышкой, пальцами на экране и клавиатурой.</dd></div>
   </dl>
 </dialog>
 <div id="toast" role="status"></div>

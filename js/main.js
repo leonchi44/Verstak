@@ -1,5 +1,5 @@
 import { Engine } from './audio.js';
-import { INS, ORDER, CFG, KIT, SCALES, NOTES, size, tint } from './instruments.js';
+import { INS, pen, ORDER, CFG, KIT, SCALES, NOTES, size, tint } from './instruments.js';
 import { Hands, loadHands, LINKS } from './hands.js';
 
 const $ = id => document.getElementById(id), cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -68,7 +68,7 @@ function warm(ts) { // заранее готовит ноты, чтобы пер
   if (!E) return; const jobs = []; if (ts.includes('drums')) for (const k of Object.keys(KIT)) jobs.push(() => E.drum(k, 0, cfg.drums.kit)); if (ts.includes('guitar')) { const o = objs.find(o => o.t === 'guitar'), c = o.ch; for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) jobs.push(() => { const k = o.ch; o.ch = j; const f = INS.guitar.shape(o, cfg.guitar)[i]; o.ch = k; if (f !== 'x') E.pluck('w' + i, [40, 45, 50, 55, 59, 64][i] + +f, 0, cfg.guitar.snd); }); } if (ts.includes('harp')) for (let i = 0; i < 15; i++) jobs.push(() => E.pluck('wh' + i, INS.harp.m({ g: song }, i), 0, 'harp'));
   (function run() { const t = performance.now(); while (jobs.length && performance.now() - t < 7) jobs.shift()(); if (jobs.length) setTimeout(run, 12); })();
 }
-const env = { F: [], T: [], sticks: [], valves: [false, false, false], g: song, now: 0, k: o => U * o.s, L: (o, x, y) => [(x - CX - o.x * U) / (U * o.s), (y - CY0 - o.y * U) / (U * o.s)], P: (o, x, y) => [CX + (o.x + x * o.s) * U, CY0 + (o.y + y * o.s) * U], at: t => clock() + t * Math.min(.03, env.dt), emit, fx: (x, y, r, c, v, a) => fx.push({ x, y, r, c, v, a, t: env.now }), top: (o, f) => at(f.x, f.y) === o, claim: (s, o) => { const m = claims.get(s.id); if (m && env.now - m < .055) return false; claims.set(s.id, env.now); return true; } };
+const env = { F: [], T: [], sticks: [], g: song, now: 0, k: o => U * o.s, L: (o, x, y) => [(x - CX - o.x * U) / (U * o.s), (y - CY0 - o.y * U) / (U * o.s)], P: (o, x, y) => [CX + (o.x + x * o.s) * U, CY0 + (o.y + y * o.s) * U], at: t => clock() + t * Math.min(.03, env.dt), emit, fx: (x, y, r, c, v, a) => fx.push({ x, y, r, c, v, a, t: env.now }), claim: (s, o) => { const m = claims.get(s.id); if (m && env.now - m < .055) return false; claims.set(s.id, env.now); return true; } };
 const claims = new Map(); let fx = [], dt = .016;
 Object.defineProperties(env, { U: { get: () => U }, dt: { get: () => dt }, small: { get: small } });
 function hitObj(o, x, y) { const [a, b] = env.L(o, x, y), d = INS[o.t]; if (d.inside) return d.inside(o, a, b, 1.1); const [w, h] = size(o); return Math.abs(a) < w / 2 && Math.abs(b) < h / 2 + .03; }
@@ -82,14 +82,14 @@ function sprite(o) {
 }
 function paint(x, o, e) {
   const d = INS[o.t], p = sprite(o); x.save(); x.translate(CX + o.x * U, CY0 + o.y * U); x.scale(U * o.s, U * o.s); const [r, dy] = d.sway ? d.sway(o, e) : [0, 0]; if (r) x.rotate(r); if (dy) x.translate(0, dy);
-  x.globalAlpha = camOn ? .88 : 1; x.drawImage(p.c, -p.w / 2, -p.h / 2, p.w, p.h); d.live(x, o, e); x.restore();
+  x.drawImage(p.c, -p.w / 2, -p.h / 2, p.w, p.h); d.live(x, o, e); x.restore();
 }
 
-/* ================= указатели: мышь и пальцы на экране ================= */
-const ptrs = new Map(); let arr = false, pickd = null;
-st.addEventListener('pointerdown', e => { audio(); if (e.button) return; try { st.setPointerCapture(e.pointerId); } catch { } const P = { id: 'p' + e.pointerId, ptr: true, tip: 8, ext: true, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, fresh: true, lt: performance.now() }; if (arr) grab(P); ptrs.set(e.pointerId, P); });
-addEventListener('pointermove', e => { const P = ptrs.get(e.pointerId); if (!P) return; P.x = e.clientX; P.y = e.clientY; if (arr) drag(P); });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { const P = ptrs.get(e.pointerId); if (!P) return; P.dead = true; if (arr || !P.fresh) ptrs.delete(e.pointerId); drop(P); });
+/* ================= расстановка ================= */
+const ptrs = new Map(); let arr = false, pickd = null; // мышь и касания нужны только для расстановки
+st.addEventListener('pointerdown', e => { audio(); if (e.button || !arr) return; try { st.setPointerCapture(e.pointerId); } catch { } const P = { id: 'p' + e.pointerId, x: e.clientX, y: e.clientY }; grab(P); ptrs.set(e.pointerId, P); });
+addEventListener('pointermove', e => { const P = ptrs.get(e.pointerId); if (!P) return; P.x = e.clientX; P.y = e.clientY; drag(P); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { const P = ptrs.get(e.pointerId); if (!P) return; ptrs.delete(e.pointerId); drop(P); });
 const grabs = new Map(), held = o => [...grabs.values()].some(G => G.o === o);
 function grab(P) { const o = at(P.x, P.y); pick(o); if (!o) return false; grabs.set(P.id, { o, P, dx: o.x - P.x / U, dy: o.y - P.y / U }); pair(o); return true; }
 function pair(o) { const G = [...grabs.values()].filter(q => q.o === o); for (const q of G) { q.dx = o.x - q.P.x / U; q.dy = o.y - q.P.y / U; } if (G.length === 2) { const [a, b] = G; a.two = b.two = { d: Math.hypot(a.P.x - b.P.x, a.P.y - b.P.y), s: o.s, x: o.x - (a.P.x + b.P.x) / 2 / U, y: o.y - (a.P.y + b.P.y) / 2 / U, a, b }; } else for (const q of G) q.two = null; }
@@ -103,13 +103,7 @@ $('ot').onclick = e => { const z = e.target.closest('button')?.dataset.z; if (!z
 function setArr(on) { arr = on; document.body.classList.toggle('arr', on); calm(); grabs.clear(); ptrs.clear(); $('bArr').setAttribute('aria-pressed', on); pick(null); if (on) { if (!$('set').hidden) showSet(false); toast('Возьми инструмент и поставь куда удобно'); } }
 $('bArr').onclick = () => setArr(!arr);
 
-/* ================= клавиатура ================= */
-addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('veil').hidden) return help(false); if (!$('set').hidden) return showSet(false); if (arr) return setArr(false); if (!$('menu').hidden && objs.length) return menu(false); }
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !$('menu').hidden || !$('veil').hidden || e.target.tagName === 'INPUT') return; if (e.code === 'Space' && objs.length) { e.preventDefault(); document.activeElement?.blur?.(); } audio(); keyAll(e.code, true);
-});
-addEventListener('keyup', e => keyAll(e.code, false));
-function keyAll(c, d) { const t0 = objs[0]?.t; if (d) for (const o of objs) if (o.t === t0) { env.c = cfg[o.t]; INS[o.t].key?.(o, env, c, true); } if (!d) for (const o of objs) { env.c = cfg[o.t]; INS[o.t].key?.(o, env, c, false); } }
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('veil').hidden) help(false); else if (!$('set').hidden) showSet(false); else if (arr) setArr(false); else if (!$('menu').hidden && objs.length) menu(false); });
 
 /* ================= меню ================= */
 const cards = $('cards');
@@ -117,21 +111,22 @@ for (const t of ORDER) {
   const b = document.createElement('div'); b.className = 'card'; b.dataset.t = t; b.innerHTML = `<button data-go="${t}"><canvas width="360" height="330"></canvas><strong>${INS[t].name}</strong><small>${{ synth: 'Клавиши под пальцами', guitar: 'Аккорды и бой по струнам', drums: 'Палочки уже в руках', trumpet: 'Щипок вместо дыхания', harp: 'Все десять пальцев', theremin: 'Звук без прикосновений' }[t]}</small></button><button class="add" data-add="${t}" hidden></button>`; cards.append(b);
 }
 function thumbs() {
+  pen.w = 1.7;
   for (const t of ORDER) {
     const c = cards.querySelector(`[data-t=${t}] canvas`), x = c.getContext('2d'), sv = [W, H, U, CX, CY0, dpr]; x.clearRect(0, 0, 360, 330); W = 1200; H = 900; dpr = 1; CX = 180; CY0 = 165; U = { synth: 168, guitar: 158, drums: 178, trumpet: 250, harp: 232, theremin: 172 }[t];
     if (t === 'trumpet') { x.save(); x.translate(180, 172); x.scale(U, U); x.rotate(-.14); INS.trumpet.horn(x); x.restore(); } else { if (t === 'synth' || t === 'guitar') { x.translate(180, 165); x.rotate(-.1); x.translate(-180, -165); } const os = make(t, [0, t === 'drums' ? .02 : 0, 1]); for (const o of os) { INS[t].init(o); if (INS[t].size === undefined) o.s = 1; env.c = cfg[t]; paint(x, o, env); } x.setTransform(1, 0, 0, 1, 0, 0); }
     [W, H, U, CX, CY0, dpr] = sv;
   }
+  pen.w = 1;
 }
 function drawCards() { const on = types(); for (const c of cards.children) { const t = c.dataset.t, a = c.querySelector('.add'), is = on.includes(t); c.classList.toggle('on', is); a.hidden = !on.length || (is && on.length === 1); a.textContent = is ? 'Убрать' : 'Добавить'; } $('mBack').hidden = !on.length; }
 cards.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; audio(); const { go, add } = b.dataset;
-  if (go) { stage([go]); menu(false); if (!tried) camera(true); toast(INS[go].say, 0, 6000); }
+  if (go) { stage([go]); menu(false); if (camOn) toast(INS[go].say, 0, 6000); else camera(); }
   if (add) { const on = types(); if (on.includes(add)) stage(on.filter(t => t !== add)); else if (on.length >= 4) toast('На сцене помещается четыре инструмента. Убери один, чтобы добавить новый'); else { stage([...on, add]); toast(`${INS[add].name}: добавлено на сцену`); } }
 };
-function menu(on) { if (on) { calm(); setArr(false); showSet(false); } $('menu').hidden = !on; $('bar').hidden = on; drawCards(); if (on) heroSize(); }
+function menu(on) { if (on) { calm(); setArr(false); showSet(false); } $('menu').hidden = !on; $('bar').hidden = on; gate(); drawCards(); if (on) heroSize(); }
 $('bMenu').onclick = () => menu(true); $('mBack').onclick = () => menu(false); $('mHelp').onclick = $('bHelp').onclick = () => help(true);
-$('mNoCam').onclick = () => { audio(); tried = true; camera(false); if (!objs.length) stage(['synth']); menu(false); toast('Играй мышкой, пальцами на экране или на клавиатуре'); };
 function help(on) { on ? $('help').show() : $('help').close(); $('veil').hidden = !on; if (on) $('help').scrollTop = 0; }
 $('hX').onclick = $('veil').onclick = () => help(false);
 
@@ -140,14 +135,14 @@ const hero = $('hero'), hx = hero.getContext('2d'); let hm = null, hw = 0, hh = 
 function heroSize() {
   const r = hero.getBoundingClientRect(); if (!r.width) return; hw = r.width; hh = r.height; hk = Math.min(devicePixelRatio, 2); hero.width = hw * hk; hero.height = hh * hk;
   const m = document.createElement('canvas'); m.width = hero.width; m.height = hero.height; const c = m.getContext('2d'); let f = Math.min(hw * .19, hh * .62); c.scale(hk, hk); c.font = `800 ${f}px Unbounded,Onest,sans-serif`; f *= Math.min(1, hw * .86 / c.measureText('Airloom').width); c.font = `800 ${f}px Unbounded,Onest,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Airloom', hw / 2, hh * .54); hm = m;
-  const gap = Math.max(5, f / 21), n = Math.ceil(hh / gap); th = Array.from({ length: n }, (_, i) => ({ y: (i + .5) * gap, a: 0, t: 0, x: .5, c: `hsl(${(322 + 96 * i / n) % 360},100%,${70 + 9 * Math.sin(i * 1.9)}%)` })); th.gap = gap; hl = null;
+  const gap = Math.max(5, f / 21), n = Math.ceil(hh / gap); th = Array.from({ length: n }, (_, i) => ({ y: (i + .5) * gap, a: 0, t: 0, x: .5, c: `hsl(${186 + 146 * cl(((i + .5) * gap - hh * .54 + f * .42) / (f * .8))},100%,${68 + 5 * Math.sin(i * 1.9)}%)` })); th.gap = gap; hl = null;
 }
 let hl = null;
 function heroDraw(now) {
   if (!hm) return; hl ||= document.createElement('canvas'); if (hl.width !== hero.width) { hl.width = hero.width; hl.height = hero.height; } const l = hl.getContext('2d'); l.setTransform(hk, 0, 0, hk, 0, 0); l.clearRect(0, 0, hw, hh); hx.setTransform(hk, 0, 0, hk, 0, 0); hx.clearRect(0, 0, hw, hh); const calmM = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const s of th) {
     const age = now - s.t, a = s.a * Math.exp(-age * 2.1), idle = calmM ? 0 : .9, p = new Path2D(); for (let x = 0; x <= hw + 10; x += 10) { const u = x / hw, e = Math.exp(-(((u - s.x) * 3.2) ** 2)); p.lineTo(x, s.y + idle * Math.sin(u * 7 + now * .8 + s.y * .05) + a * e * Math.sin(age * 46)); }
-    hx.strokeStyle = a > .3 ? 'rgba(160,190,255,.5)' : 'rgba(120,152,225,.26)'; hx.lineWidth = 1; hx.stroke(p); l.strokeStyle = s.c; l.lineWidth = th.gap * .62; l.stroke(p);
+    hx.strokeStyle = a > .3 ? 'rgba(120,225,255,.55)' : 'rgba(96,140,235,.24)'; hx.lineWidth = 1; hx.stroke(p); l.strokeStyle = s.c; l.lineWidth = th.gap * .44; l.stroke(p);
   }
   l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'destination-in'; l.drawImage(hm, 0, 0); l.globalCompositeOperation = 'source-over'; hx.setTransform(1, 0, 0, 1, 0, 0); hx.drawImage(hl, 0, 0);
 }
@@ -169,17 +164,23 @@ $('set').oninput = e => { const t = e.target.dataset.v; if (t) { vols[t] = +e.ta
 function toast(t, bad, ms) { const d = document.createElement('div'), T = $('toast'); d.textContent = t; if (bad) d.className = 'bad'; for (const c of [...T.children]) if (c.id !== 'load') c.remove(); T.append(d); setTimeout(() => d.remove(), ms || (bad ? 7000 : 3800)); }
 
 /* ================= камера ================= */
-let hands = null, camOn = false, tried = false;
-function camUI() { $('bCam').setAttribute('aria-pressed', camOn); $('cam').hidden = hc.hidden = !camOn; document.body.classList.toggle('ar', camOn); }
-async function camera(on) {
-  if (!on) { hands?.stop(); camOn = false; hPt.clear(); document.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); $('load')?.remove(); return camUI(); }
-  tried = true; hands ||= new Hands($('cam'), { down: hDown, move: hMove, up: hUp, gone: t => { hPt.delete(t.id); heat(t, null); } });
-  try { await hands.start('user'); } catch (e) { toast(e.name === 'NotFoundError' ? 'Камера не найдена. Пока можно играть мышкой, пальцами на экране или клавиатурой' : 'Камера не открылась. Разреши к ней доступ и нажми кнопку с камерой. Пока можно играть мышкой или клавиатурой', 1); return; }
-  camOn = true; camUI(); const d = document.createElement('div'); d.id = 'load'; d.innerHTML = '<span>Учусь видеть руки</span><progress max="1" value="0"></progress>'; if (!$('load')) $('toast').prepend(d);
-  try { await loadHands((a, b) => { d.querySelector('progress').value = a / b; d.querySelector('span').textContent = a < b * .99 ? `Учусь видеть руки: ${a.toFixed(0)} из ${b.toFixed(0)} МБ, один раз` : 'Почти готово'; }); d.remove(); if (camOn) toast('Вижу. Подними руки и играй', 0, 3000); }
-  catch (e) { console.error(e); d.remove(); toast('Руки распознать не получилось. Можно играть мышкой, пальцами на экране или клавиатурой', 1); }
+let hands = null, camOn = false, why = null, asking = false;
+// Без камеры играть нельзя: вместо сцены — экран с просьбой её включить
+function gate() { const on = !camOn && $('menu').hidden; $('gate').hidden = !on; $('bar').classList.toggle('dim', on); if (!on) return; const [h, p] = why || ['Включаю камеру', 'Браузер спросит разрешение. Видео никуда не отправляется, руки распознаются прямо на этом устройстве.']; $('gT').textContent = h; $('gP').textContent = p; $('gTry').hidden = asking; }
+function camUI() { $('cam').hidden = hc.hidden = !camOn; document.body.classList.toggle('ar', camOn); gate(); }
+function camOff() { camOn = false; calm(); hPt.clear(); document.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); camUI(); }
+async function camera() {
+  if (camOn || asking) return; asking = true; why = null; gate(); hands ||= new Hands($('cam'), { down: hDown, move: hMove, up: hUp, gone: t => { hPt.delete(t.id); heat(t, null); } });
+  try { await hands.start('user'); } catch (e) {
+    why = { NotFoundError: ['Камера не найдена', 'Подключи камеру и попробуй ещё раз.'], NotReadableError: ['Камера занята', 'Закрой другую программу, которая использует камеру, и попробуй ещё раз.'] }[e.name] || ['Нужна камера', 'Airloom видит руки через камеру, без неё играть не получится. Разреши доступ и попробуй ещё раз. Если окно с разрешением не появляется, открой сайт в Chrome, Edge или Safari.'];
+    asking = false; return gate();
+  }
+  asking = false; camOn = true; camUI(); hands.stream.getVideoTracks()[0]?.addEventListener('ended', () => { hands.stop(); why = ['Камера отключилась', 'Включи её и попробуй ещё раз.']; camOff(); });
+  const d = document.createElement('div'); d.id = 'load'; d.innerHTML = '<span>Учусь видеть руки</span><progress max="1" value="0"></progress>'; if (!$('load')) $('toast').prepend(d);
+  try { await loadHands((a, b) => { d.querySelector('progress').value = a / b; d.querySelector('span').textContent = a < b * .99 ? `Учусь видеть руки: ${a.toFixed(0)} из ${b.toFixed(0)} МБ, один раз` : 'Почти готово'; }); d.remove(); const o = objs[0]; if (camOn && o) toast(INS[o.t].say, 0, 6000); }
+  catch (e) { console.error(e); d.remove(); hands.stop(); why = ['Не получилось распознать руки', 'Проверь интернет и попробуй ещё раз: файлы загружаются один раз.']; camOff(); }
 }
-$('bCam').onclick = () => { audio(); camera(!camOn); };
+$('gTry').onclick = () => { audio(); camera(); }; $('gMenu').onclick = () => menu(true);
 
 /* ---------- руки и кнопки ---------- */
 const hPt = new Map(), BTN = 'button:not(:disabled),input', OFF = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]];
@@ -201,41 +202,40 @@ function hUp(t) { const P = hPt.get(t.id); t.busy = false; if (!P) return; hPt.d
 
 /* ================= кадр ================= */
 const over = (x, y) => { if (y < 58) return true; if ($('set').hidden) return false; const r = $('set').getBoundingClientRect(); return x > r.left && x < r.right && y > r.top && y < r.bottom; };
-function collect(t) { // пальцы обеих рук и указатели в одном списке
+function collect() { // пальцы обеих рук одним списком
   const F = env.F = [], T = env.T = camOn ? hands?.tracks || [] : []; env.sticks = []; const pal = cfg.drums.stick === 'Пальцы';
   for (const h of T) {
     const nw = h.n !== h.seenN, d = Math.max(.008, h.dt || .03); h.seenN = h.n; if (h.n < 3) continue;
     for (const k of [8, 12, 16, 20, 4]) { const [x, y] = h.pts[k], [px, py] = nw ? h.prev[k] : h.pts[k]; if (over(x, y) || h.hot || (h.down && h.busy)) continue; F.push({ id: h.id + ':' + k, tip: k, x, y, px, py, vx: (x - px) / d / U, vy: (y - py) / d / U, ext: h.ext[k], h }); }
     const s = h.pts, j = k => { const L = pal ? .55 : 1.25; return [k[9][0] + (k[9][0] - k[0][0]) * L, k[9][1] + (k[9][1] - k[0][1]) * L]; }, [x, y] = j(s), [px, py] = j(h.prev); h.stick = [s[0], [x, y]]; if (nw && !h.busy) env.sticks.push({ id: h.id, x, y, px, py, vx: (x - px) / d / U, vy: (y - py) / d / U });
   }
-  for (const [id, P] of ptrs) { const d = Math.max(.008, (t - P.lt) / 1000); F.push({ id: P.id, ptr: true, tip: 8, ext: true, fresh: P.fresh, x: P.x, y: P.y, px: P.px, py: P.py, vx: (P.x - P.px) / d / U, vy: (P.y - P.py) / d / U }); P.px = P.x; P.py = P.y; P.lt = t; P.fresh = false; if (P.dead) ptrs.delete(id); }
 }
 let last = 0, fT = 0, fN = 0;
 function frame(t) {
   requestAnimationFrame(frame); dt = Math.min(.1, (t - last) / 1000 || .016); last = t; env.now = t / 1000;
   fN++; if (env.now - fT > 2) { const f = fN / (env.now - fT); if (fT && !document.hidden && f < 36 && q > .5) { q -= .14; resize(); } fT = env.now; fN = 0; }
   if (camOn) hands.frame(t); const open = !$('menu').hidden;
-  if (open) { heroDraw(env.now); if (!camOn) return; } const play = !open && !arr && $('veil').hidden; collect(t);
+  if (open) heroDraw(env.now); if (!camOn) { if (!open) g.clearRect(0, 0, W * 4, H * 4); return; } const play = !open && !arr && $('veil').hidden; collect();
   if (!play) { env.F = []; env.sticks = []; env.T = []; }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   for (const o of objs) { env.c = cfg[o.t]; if (play) INS[o.t].step(o, env); else INS[o.t].quiet?.(o, env); }
   if (!open) for (const o of objs) { env.c = cfg[o.t]; paint(g, o, env); }
-  if (arr && !open) for (const o of objs) { const [w, h] = size(o), s = U * o.s, x = CX + o.x * U, y = CY0 + o.y * U; g.setLineDash(o === pickd ? [] : [6, 8]); g.strokeStyle = o === pickd ? '#ff6f5e' : 'rgba(255,255,255,.6)'; g.lineWidth = o === pickd ? 4 : 2; g.strokeRect(x - w * s / 2 - 5, y - h * s / 2 - 5, w * s + 10, h * s + 10); g.setLineDash([]); }
-  g.save(); g.globalCompositeOperation = 'lighter'; fx = fx.filter(f => env.now - f.t < .5); for (const f of fx) { const u = (env.now - f.t) / .5; g.beginPath(); g.ellipse(f.x, f.y, f.r * (1 + u * 1.3), f.r * (1 + u * 1.3) * f.a, 0, 0, 7); g.strokeStyle = f.c; g.globalAlpha = (1 - u) ** 2 * f.v; g.lineWidth = 2 + 7 * (1 - u) * f.v; g.stroke(); } g.restore();
+  if (arr && !open) for (const o of objs) { const [w, h] = size(o), s = U * o.s, x = CX + o.x * U, y = CY0 + o.y * U; g.setLineDash(o === pickd ? [] : [6, 8]); g.strokeStyle = o === pickd ? '#ff4fa3' : 'rgba(255,255,255,.6)'; g.lineWidth = o === pickd ? 4 : 2; g.strokeRect(x - w * s / 2 - 5, y - h * s / 2 - 5, w * s + 10, h * s + 10); g.setLineDash([]); }
+  g.save(); fx = fx.filter(f => env.now - f.t < .5); for (const f of fx) { const u = (env.now - f.t) / .5; g.beginPath(); g.ellipse(f.x, f.y, f.r * (1 + u * 1.3), f.r * (1 + u * 1.3) * f.a, 0, 0, 7); g.strokeStyle = f.c; g.globalAlpha = (1 - u) ** 2 * f.v; g.lineWidth = 1.5 + 2.5 * (1 - u) * f.v; g.stroke(); } g.restore();
   if (loop.len) $('loopP').style.transform = `scaleX(${loop.layers.length ? ((clock() - loop.t0) % loop.len) / loop.len : 0})`;
   if (camOn) drawHands(open);
 }
 function drawHands(open) {
   hg.setTransform(dpr, 0, 0, dpr, 0, 0); hg.clearRect(0, 0, W, H); hg.lineCap = hg.lineJoin = 'round'; const on = types(), dr = on.includes('drums') && !open && !arr, tips = on.includes('harp') || cfg.synth.fing === 'Все пальцы' && on.includes('synth') ? [8, 12, 16, 20] : [8];
   for (const t of hands.tracks) {
-    for (const [w, c] of [[6, 'rgba(8,21,49,.35)'], [2, 'rgba(238,243,255,.75)']]) { hg.lineWidth = w; hg.strokeStyle = c; for (const l of LINKS) { hg.beginPath(); for (const i of l) hg.lineTo(...t.pts[i]); hg.stroke(); } }
-    if (dr && t.stick && cfg.drums.stick === 'Палочки') { const [a, b] = t.stick, m = [a[0] + (b[0] - a[0]) * .22, a[1] + (b[1] - a[1]) * .22]; for (const [w, c] of [[13, '#4d230b'], [9, '#e0a25a'], [3, '#ffe2b0']]) { hg.beginPath(); hg.moveTo(...m); hg.lineTo(...b); hg.lineWidth = w; hg.strokeStyle = c; hg.stroke(); } hg.beginPath(); hg.arc(...b, 9, 0, 7); hg.fillStyle = '#ffe2b0'; hg.fill(); hg.lineWidth = 2; hg.strokeStyle = '#4d230b'; hg.stroke(); }
-    if (!open && !arr) for (const k of tips) { hg.beginPath(); hg.arc(...t.pts[k], t.ext?.[k] ? 7 : 4, 0, 7); hg.fillStyle = '#ff6f5e'; hg.globalAlpha = t.ext?.[k] ? 1 : .5; hg.fill(); hg.globalAlpha = 1; hg.lineWidth = 2; hg.strokeStyle = '#fff'; hg.stroke(); }
-    const P = hPt.get(t.id); if (t.cur || P?.mode === 'ui' || arr) { const x = arr && !t.hot && P?.mode !== 'ui' ? t.rx : t.x, y = arr && !t.hot && P?.mode !== 'ui' ? t.ry : t.y; if (Math.hypot(x - t.rx, y - t.ry) > 26) { hg.beginPath(); hg.moveTo(t.rx, t.ry); hg.lineTo(x, y); hg.setLineDash([2, 8]); hg.lineWidth = 3; hg.strokeStyle = '#ff6f5e'; hg.stroke(); hg.setLineDash([]); } hg.beginPath(); hg.arc(x, y, t.down ? 9 : 11 + t.gap * 16, 0, 7); hg.lineWidth = 3.5; hg.strokeStyle = '#ff6f5e'; if (t.down) { hg.fillStyle = '#ff6f5e'; hg.fill(); hg.strokeStyle = '#fff'; } hg.stroke(); }
+    for (const [w, c] of [[6, 'rgba(6,9,26,.35)'], [1.8, 'rgba(63,227,255,.85)']]) { hg.lineWidth = w; hg.strokeStyle = c; for (const l of LINKS) { hg.beginPath(); for (const i of l) hg.lineTo(...t.pts[i]); hg.stroke(); } }
+    if (dr && t.stick && cfg.drums.stick === 'Палочки') { const [a, b] = t.stick, m = [a[0] + (b[0] - a[0]) * .22, a[1] + (b[1] - a[1]) * .22]; for (const [w, c] of [[13, '#ffe15a'], [9, '#0a0f2a'], [2, 'rgba(255,225,90,.5)']]) { hg.beginPath(); hg.moveTo(...m); hg.lineTo(...b); hg.lineWidth = w; hg.strokeStyle = c; hg.stroke(); } hg.beginPath(); hg.arc(...b, 9, 0, 7); hg.fillStyle = '#0a0f2a'; hg.fill(); hg.lineWidth = 2.5; hg.strokeStyle = '#ffe15a'; hg.stroke(); }
+    if (!open && !arr) for (const k of tips) { hg.beginPath(); hg.arc(...t.pts[k], t.ext?.[k] ? 7 : 4, 0, 7); hg.fillStyle = '#ff4fa3'; hg.globalAlpha = t.ext?.[k] ? 1 : .5; hg.fill(); hg.globalAlpha = 1; hg.lineWidth = 2; hg.strokeStyle = '#fff'; hg.stroke(); }
+    const P = hPt.get(t.id); if (t.cur || P?.mode === 'ui' || arr) { const x = arr && !t.hot && P?.mode !== 'ui' ? t.rx : t.x, y = arr && !t.hot && P?.mode !== 'ui' ? t.ry : t.y; if (Math.hypot(x - t.rx, y - t.ry) > 26) { hg.beginPath(); hg.moveTo(t.rx, t.ry); hg.lineTo(x, y); hg.setLineDash([2, 8]); hg.lineWidth = 3; hg.strokeStyle = '#ff4fa3'; hg.stroke(); hg.setLineDash([]); } hg.beginPath(); hg.arc(x, y, t.down ? 9 : 11 + t.gap * 16, 0, 7); hg.lineWidth = 3.5; hg.strokeStyle = '#ff4fa3'; if (t.down) { hg.fillStyle = '#ff4fa3'; hg.fill(); hg.strokeStyle = '#fff'; } hg.stroke(); }
   }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { calm(); ptrs.clear(); } });
 
 resize(); thumbs(); drawCards(); heroSize(); loopDraw();
-window.__ok = 1; window.airloom = { get objs() { return objs; }, get E() { return E; }, get ac() { return ac; }, env, cfg, song, loop, stage, menu, audio, hcb: { down: hDown, move: hMove, up: hUp }, set hands(h) { hands = h; camOn = true; camUI(); }, get hands() { return hands; }, get U() { return U; }, setArr, get q() { return q; } };
+window.__ok = 1; window.airloom = { get objs() { return objs; }, get E() { return E; }, get ac() { return ac; }, env, cfg, song, loop, stage, menu, audio, hcb: { down: hDown, move: hMove, up: hUp }, set hands(h) { hands = h; camOn = true; why = null; camUI(); }, get hands() { return hands; }, get U() { return U; }, setArr, get q() { return q; } };
 requestAnimationFrame(frame);
