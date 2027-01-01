@@ -1,4 +1,5 @@
 // Весь звук Airloom рождается здесь, без записанных файлов.
+import { padBuffer } from './decks.js';
 export const hz = m => 440 * 2 ** ((m - 69) / 12);
 
 /* ---------- струна (алгоритм Карплуса — Стронга) ---------- */
@@ -41,14 +42,25 @@ export function drumBuffer(name, kit, sr) {
   return o;
 }
 
+/* ---------- рояль: струны с чуть расстроенными обертонами и удар молоточка ---------- */
+export function pianoBuffer(f, sr) {
+  const dur = Math.min(4.6, Math.max(1.5, 4.2 * (200 / f) ** .45)), n = Math.floor(dur * sr), o = new Float32Array(n), B = .00035 * (f / 220) ** 1.2, tau = 2 * Math.PI;
+  for (let k = 1; k <= 22; k++) {
+    const q = k * f * Math.sqrt(1 + B * k * k); if (q > Math.min(11000, sr * .45)) break; const a = (Math.abs(Math.sin(Math.PI * k * .121)) + .06) * Math.exp(-q / 2900) / k ** .35, T = 1.5 * (220 / f) ** .5 / (1 + .14 * k);
+    for (const [d, g] of [[-.00028, .55], [.00031, .45]]) { const w = tau * q * (1 + d) / sr, c = Math.cos(w), s = Math.sin(w); let x = 0, y = 1, e1 = a * g * .72, e2 = a * g * .28; const r1 = Math.exp(-2.1 / (T * sr)), r2 = Math.exp(-.42 / (T * sr)); for (let i = 0; i < n; i++) { o[i] += x * (e1 + e2); const nx = x * c + y * s; y = y * c - x * s; x = nx; e1 *= r1; e2 *= r2; } }
+  }
+  let sd = 4241, lp = 0; for (let i = 0, m = Math.floor(sr * .03); i < m; i++) { sd = sd * 16807 % 2147483647; lp += .16 * (sd / 1073741823.5 - 1 - lp); o[i] += lp * .5 * Math.exp(-i / sr / .006); }
+  let pk = 0; for (const v of o) pk = Math.max(pk, Math.abs(v)); for (let i = 0; i < n; i++) o[i] *= .9 / pk * Math.min(1, i / (sr * .0015)) * Math.min(1, (n - i) / (sr * .15)); return o;
+}
+
 export const SYNTH = {
-  'Мягкий': { w: ['sawtooth', 'sawtooth', 'sine'], det: [-7, 7, -1200], g: [.3, .3, .35], a: .07, r: .55, cut: [500, 2600], ct: .35, q: .6 },
-  'Яркий': { w: ['sawtooth', 'square'], det: [-4, 5], g: [.34, .2], a: .006, r: .14, cut: [5200, 2400], ct: .12, q: 2.5 },
-  'Пианино': { fm: 1, a: .002, r: .22 },
+  'Пианино': { buf: 'piano', a: .001, r: .3 },
+  'Электропиано': { fm: 1, a: .002, r: .22, trem: 4.6 },
   'Орган': { w: ['organ'], det: [0], g: [.55], a: .012, r: .07, vib: 6 },
-  '8 бит': { w: ['square'], det: [0], g: [.32], a: .002, r: .04, cut: [6500, 6500], ct: .1, q: .3 },
+  'Клавесин': { buf: 'harpsi', a: .001, r: .1 },
+  'Струнные': { w: ['sawtooth', 'sawtooth', 'sawtooth'], det: [-9, 1, 10], g: [.24, .22, .24], a: .16, r: .75, cut: [900, 2300], ct: .28, q: .4, vib: 5.2 },
 };
-export const BUS = { guitar: .95, drums: .95, synth: .55, trumpet: .5, harp: .85, theremin: .5 };
+export const BUS = { guitar: .95, drums: .95, synth: .55, trumpet: .5, harp: .85, theremin: .5, dj: .8 };
 
 export class Engine {
   constructor(ctx) {
@@ -59,7 +71,7 @@ export class Engine {
     const rv = this.rv = c.createConvolver(), n = Math.floor(c.sampleRate * 2.1), ir = c.createBuffer(2, n, c.sampleRate);
     for (let h = 0; h < 2; h++) { const d = ir.getChannelData(h); let y = 0; for (let i = 0; i < n; i++) { const t = i / n; y += (Math.random() * 2 - 1 - y) * (.75 - .6 * t); d[i] = y * Math.pow(1 - t, 3.2) * Math.min(1, i / 300); } }
     rv.buffer = ir; const wet = c.createGain(); wet.gain.value = .5; rv.connect(wet).connect(m);
-    this.bus = {}; const send = { guitar: .22, drums: .1, synth: .25, trumpet: .32, harp: .5, theremin: .45 };
+    this.bus = {}; const send = { guitar: .22, drums: .1, synth: .25, trumpet: .32, harp: .5, theremin: .45, dj: .05 };
     for (const k in BUS) { const g = this.bus[k] = c.createGain(), s = c.createGain(); g.gain.value = BUS[k]; s.gain.value = send[k]; g.connect(m); g.connect(s).connect(rv); }
     // корпус гитары и «перегруз»
     const peak = (f, q, g) => { const b = c.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
@@ -78,10 +90,10 @@ export class Engine {
 
   // slot — одна струна: новый щипок глушит старый. br — натяжение 0..1: туже струна — звонче звук
   pluck(slot, midi, vel, kind, br = .5, when) {
-    const w = this.t(when), K = { 'Акустика': { bright: .5, pos: .2 }, 'Нейлон': { bright: .16, pos: .3 }, 'Электро': { bright: .4, pos: .13, decay: 2 }, harp: { bright: .36, pos: .46, decay: 1.5, dur: 3.4 } }[kind];
+    const w = this.t(when), K = { 'Акустика': { bright: .5, pos: .2 }, 'Нейлон': { bright: .16, pos: .3 }, 'Электро': { bright: .4, pos: .13, decay: 2 }, 'Скрипка': { bright: .22, pos: .16, decay: .22, dur: 1.1 }, 'Бас': { bright: .1, pos: .26, decay: 1.5, dur: 3.6 }, harp: { bright: .36, pos: .46, decay: 1.5, dur: 3.4 } }[kind];
     const old = this.ring.get(slot); if (old) old.v.gain.setTargetAtTime(0, w, .006);
     const el = kind === 'Электро', out = kind === 'harp' ? this.bus.harp : el ? this.amp : this.body, b = Math.round(midi), q = Math.round(br * 3) / 3;
-    const n = this.play(this.buf(kind + b + '/' + q, sr => pluckBuffer(hz(b), sr, { ...K, bright: K.bright + .3 * q })), out, vel * (el ? .5 : .62), w, 2 ** ((midi - b) / 12)); n.b = b; this.ring.set(slot, n);
+    const n = this.play(this.buf(kind + b + '/' + q, sr => pluckBuffer(hz(b), sr, { ...K, bright: K.bright + .3 * q })), out, vel * (el ? .5 : kind === 'Бас' ? 1 : .62), w, 2 ** ((midi - b) / 12)); n.b = b; this.ring.set(slot, n);
   }
   // подтянуть звучащую струну
   bend(slot, midi, when) { const n = this.ring.get(slot); if (n) n.s.playbackRate.setTargetAtTime(Math.min(4, 2 ** ((midi - n.b) / 12)), this.t(when), .018); }
@@ -90,13 +102,18 @@ export class Engine {
     const lv = { kick: 1, snare: .8, hat: .42, open: .4, tom1: .8, tom2: .85, tom3: .9, crash: .5, ride: .42 }[name];
     const p = this.play(this.buf(kit + name, sr => drumBuffer(name, kit, sr)), this.bus.drums, lv * vel, w, rate * (1 + (Math.random() - .5) * .025)); if (name === 'open') this.op = p;
   }
+  key(kind, m) { return this.buf(kind + m, sr => kind === 'piano' ? pianoBuffer(hz(m), sr) : pluckBuffer(hz(m), sr, { dur: 2.6, bright: .95, pos: .09, decay: .8 })); }
+  pad(name, vel, when) { const o = this.pd; if (o) o.v.gain.setTargetAtTime(0, this.t(when), .02); this.pd = this.play(this.buf('pad' + name, sr => padBuffer(name, sr)), this.bus.dj, vel, this.t(when)); }
   on(id, midi, vel, preset, bright, when) {
     this.off(id, when); const c = this.c, w = this.t(when), p = SYNTH[preset], f = hz(midi), g = c.createGain(), o = []; g.gain.setValueAtTime(0, w); g.gain.linearRampToValueAtTime(vel, w + p.a);
     const osc = (type, fr, det = 0) => { const q = c.createOscillator(); type === 'organ' ? q.setPeriodicWave(this.organ) : type === 'brass' ? q.setPeriodicWave(this.brass) : q.type = type; q.frequency.value = fr; q.detune.value = det; q.start(w); o.push(q); return q; };
     const amp = v => { const q = c.createGain(); q.gain.value = v; return q; }; let flt = null;
-    if (p.fm) {
+    if (p.buf) { // готовая запись ноты: одна на три полутона
+      const pn = p.buf === 'piano', b = pn ? Math.round(midi / 3) * 3 : midi, s = c.createBufferSource(); s.buffer = this.key(p.buf, b); s.playbackRate.value = 2 ** ((midi - b) / 12); flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.Q.value = .3; flt.frequency.value = pn ? 1800 + bright * 9000 : 14000; const q = amp(pn ? 1.5 : 1.7); s.connect(flt).connect(q).connect(g); flt = null; s.start(w); o.push(s);
+      if (!pn) { const s2 = c.createBufferSource(), q2 = amp(.6); s2.buffer = this.key(p.buf, midi + 12); s2.connect(q2).connect(g); s2.start(w); o.push(s2); }
+    } else if (p.fm) {
       const mo = osc('sine', f), mi = amp(0), ca = osc('sine', f), cg = amp(.5); mi.gain.setValueAtTime(f * (1 + bright * 2.4) * vel, w); mi.gain.setTargetAtTime(f * .25, w, .32); mo.connect(mi).connect(ca.frequency); cg.gain.setTargetAtTime(0, w, .9); ca.connect(cg).connect(g);
-      const t = osc('sine', Math.min(9000, f * 14)), tg = amp(.07 * vel); tg.gain.setTargetAtTime(0, w, .05); t.connect(tg).connect(g);
+      const t = osc('sine', Math.min(9000, f * 14)), tg = amp(.07 * vel); tg.gain.setTargetAtTime(0, w, .05); t.connect(tg).connect(g); const l = osc('sine', p.trem), lg = amp(.1); l.connect(lg).connect(cg.gain);
     } else {
       let to = g; if (p.cut) { flt = c.createBiquadFilter(); flt.Q.value = p.q; const k = .45 + bright * 1.5, tr = Math.min(1.6, Math.max(.7, f / 330)); flt.frequency.setValueAtTime(Math.min(15000, p.cut[0] * k * tr), w); flt.frequency.setTargetAtTime(Math.min(15000, p.cut[1] * k * tr), w, p.ct); flt.connect(g); to = flt; }
       p.w.forEach((t, i) => { const q = amp(p.g[i]); osc(t, f, p.det[i]).connect(q); q.connect(to); });
@@ -111,20 +128,26 @@ export class Engine {
   sing(id, kind, freq, vol, opt = {}, when) {
     const c = this.c, w = this.t(when); let v = this.v.get(id);
     if (!v) {
-      if (!vol) return; const g = c.createGain(), o = [], br = kind === 'trumpet'; g.gain.value = 0; v = { g, o, p: { r: .1 }, vol: 0 };
-      const a = c.createOscillator(); br ? a.setPeriodicWave(this.brass) : a.type = 'sine'; a.frequency.value = freq; const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = br ? 5.3 : 5.8; lg.gain.value = 0; l.connect(lg).connect(a.detune); v.a = a; v.lg = lg;
+      if (!vol) return; const g = c.createGain(), o = [], br = kind === 'trumpet', vi = kind === 'violin'; g.gain.value = 0; v = { g, o, p: { r: .1 }, vol: 0 };
+      const a = c.createOscillator(); br ? a.setPeriodicWave(this.brass) : a.type = vi ? 'sawtooth' : 'sine'; a.frequency.value = freq; const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = br ? 5.3 : vi ? 5.6 : 5.8; lg.gain.value = 0; l.connect(lg).connect(a.detune); v.a = a; v.lg = lg;
       if (br) { const f = c.createBiquadFilter(), pk = c.createBiquadFilter(), hp = c.createBiquadFilter(); f.Q.value = .8; f.frequency.value = 400; pk.type = 'peaking'; pk.frequency.value = 1250; pk.Q.value = 1.1; pk.gain.value = 6; hp.type = 'highpass'; hp.frequency.value = 160; a.connect(f).connect(pk).connect(hp).connect(g); v.f = f; v.pk = pk;
         const n = c.createBufferSource(), ng = c.createGain(), nf = c.createBiquadFilter(); n.buffer = this.noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 2400; ng.gain.value = .012; n.connect(nf).connect(ng).connect(g); n.start(w); o.push(n); }
+      else if (vi) { // смычок: пила через корпус скрипки и немного шороха
+        const f = c.createBiquadFilter(), bq = (t, fr, q, gn) => { const b = c.createBiquadFilter(); b.type = t; b.frequency.value = fr; b.Q.value = q; b.gain.value = gn; return b; }; f.frequency.value = 2200; f.Q.value = .3; a.connect(f).connect(bq('highpass', 190, .7, 0)).connect(bq('peaking', 290, 2, 5)).connect(bq('peaking', 520, 2.2, 5)).connect(bq('peaking', 1300, 1.2, -5)).connect(bq('peaking', 2700, 1.3, 6)).connect(g); v.f = f;
+        const n = c.createBufferSource(), ng = c.createGain(), nf = bq('bandpass', 3200, .7, 0); n.buffer = this.noise; n.loop = true; ng.gain.value = .02; n.connect(nf).connect(ng).connect(g); n.start(w); o.push(n); }
       else { const ws = c.createWaveShaper(); ws.curve = Float32Array.from({ length: 1025 }, (_, i) => { const x = i / 512 - 1; return Math.tanh(1.5 * x + .25 * x * x) * .9; }); const pr = c.createGain(); pr.gain.value = .8; a.connect(pr).connect(ws).connect(g); }
-      a.start(w); l.start(w); o.push(a, l); g.connect(this.bus[kind]); this.v.set(id, v);
+      a.start(w); l.start(w); o.push(a, l); g.connect(this.bus[vi ? 'guitar' : kind]); this.v.set(id, v);
     }
     const br = kind === 'trumpet', st = vol > 0 && !v.vol;
     if (st && br) { v.a.frequency.setValueAtTime(freq * .972, w); v.a.frequency.setTargetAtTime(freq, w, .018); v.lg.gain.cancelScheduledValues(w); v.lg.gain.setValueAtTime(0, w); v.lg.gain.setTargetAtTime(13, w + .3, .25); } else if (vol > 0) v.a.frequency.setTargetAtTime(freq, w, br ? .012 : opt.glide ?? .035);
-    if (!br) v.lg.gain.setTargetAtTime(vol > 0 ? 10 : 0, w, .2);
+    if (kind === 'violin') { if (st) { v.a.frequency.setValueAtTime(freq, w); v.lg.gain.cancelScheduledValues(w); v.lg.gain.setValueAtTime(0, w); v.lg.gain.setTargetAtTime(15, w + .25, .2); } v.f.frequency.setTargetAtTime(1200 + 5200 * vol, w, .04); }
+    else if (!br) v.lg.gain.setTargetAtTime(vol > 0 ? 10 : 0, w, .2);
     if (br) { const mu = opt.mute; v.pk.frequency.setTargetAtTime(mu ? 1900 : 1250, w, .02); v.pk.gain.setTargetAtTime(mu ? 15 : 6, w, .02); const cut = Math.min(9000, freq * (1.6 + 5.5 * vol)) * (mu ? .7 : 1); if (st) { v.f.frequency.setValueAtTime(freq * 1.2, w); v.f.frequency.setTargetAtTime(cut * 1.35, w, .022); v.f.frequency.setTargetAtTime(cut, w + .09, .06); } else v.f.frequency.setTargetAtTime(vol ? cut : freq, w, .04); }
-    v.g.gain.setTargetAtTime(vol * (br && opt.mute ? .42 : 1), w, vol ? (st ? .014 : .03) : br ? .035 : .06); v.vol = vol; v.freq = freq;
+    v.g.gain.setTargetAtTime(vol * (br && opt.mute ? .42 : kind === 'violin' ? .4 : 1), w, vol ? (st ? (kind === 'violin' ? .045 : .014) : .03) : br ? .035 : .06); v.vol = vol; v.freq = freq;
   }
   // убрать отзвучавшие непрерывные голоса
   sweep() { for (const [id, v] of this.v) if (v.a && !id.startsWith('L')) { this.v.delete(id); v.g.gain.setTargetAtTime(0, this.c.currentTime, .03); v.o.forEach(q => q.stop(this.c.currentTime + .4)); } }
   hush() { for (const [id, v] of this.v) { v.g.gain.cancelScheduledValues(0); v.g.gain.setTargetAtTime(0, this.c.currentTime, .03); v.o.forEach(q => { try { q.stop(this.c.currentTime + .3); } catch { } }); } this.v.clear(); }
+  // кулак: всё быстро глохнет; разжал — громкость возвращается
+  hold(on) { const g = this.master.gain, t = this.c.currentTime; g.cancelAndHoldAtTime ? g.cancelAndHoldAtTime(t) : g.cancelScheduledValues(t); g.setTargetAtTime(on ? 0 : .9, t, on ? .055 : .06); clearTimeout(this.ht); if (on) this.ht = setTimeout(() => { this.hush(); for (const n of this.ring.values()) n.v.gain.setTargetAtTime(0, this.c.currentTime, .02); this.ring.clear(); }, 380); }
 }

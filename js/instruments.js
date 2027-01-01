@@ -1,6 +1,7 @@
 // Инструменты. Струны, барабаны и клавиши человек создаёт сам, растягивая их руками.
 // Размеры — в долях сцены: (0, 0) — середина экрана.
 import { hz } from './audio.js';
+import { PADS, STYLES, REV } from './decks.js';
 const T2 = Math.PI * 2, cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const SCALES = { 'Мажор': [0, 2, 4, 5, 7, 9, 11], 'Минор': [0, 2, 3, 5, 7, 8, 10], 'Пентатоника': [0, 2, 4, 7, 9], 'Блюз': [0, 3, 5, 6, 7, 10], 'Восточная': [0, 1, 4, 5, 7, 8, 11] };
 export const NOTES = ['До', 'До♯', 'Ре', 'Ре♯', 'Ми', 'Фа', 'Фа♯', 'Соль', 'Соль♯', 'Ля', 'Ля♯', 'Си'];
@@ -26,7 +27,7 @@ function still(g, o, key, w, h, paint) {
 }
 // струна, которая дрожит после щипка
 function wire(g, x0, y0, x1, y1, w, base, v, now, col) {
-  const age = v ? now - v.t : 9, a = age < 2.4 ? v.a * Math.exp(-age * 2.6) : 0, L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+  const age = v ? now - (v.hold ? v.t0 : v.t) : 9, a = v?.hold ? v.a : age < 2.4 ? v.a * Math.exp(-age * 2.6) : 0, L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
   const path = k => { g.beginPath(); g.moveTo(x0, y0); if (a > .0006) { for (let i = 1; i < 24; i++) { const u = i / 24, d = a * k * (Math.sin(Math.PI * u) * Math.sin(age * 95) + .3 * Math.sin(2 * Math.PI * u) * Math.sin(age * 151)); g.lineTo(x0 + (x1 - x0) * u + nx * d, y0 + (y1 - y0) * u + ny * d); } } g.lineTo(x1, y1); };
   path(1); g.strokeStyle = base; g.globalAlpha *= .12; g.lineWidth = w * 3; g.stroke(); g.globalAlpha /= .12; g.lineWidth = w; g.stroke();
   if (a > .0006) { const q = cl(a * 60); g.save(); g.globalCompositeOperation = 'lighter'; for (const [k, lw, al] of [[-1, 1.6, .28], [1, 3.2, .16], [1, 1.5, .95]]) { path(k); g.strokeStyle = col; g.globalAlpha = al * q; g.lineWidth = w * lw; g.stroke(); } g.restore(); }
@@ -34,19 +35,25 @@ function wire(g, x0, y0, x1, y1, w, base, v, now, col) {
 
 
 /* ---------- струна: два конца и натяжение ---------- */
-const LEN = [.22, 1.5];
+const LEN = [.22, 1.5], STR = { 'Гитара': [40, 36], 'Скрипка': [55, 36], 'Бас': [28, 26] };
 const guitar = {
-  name: 'Струны', len: o => Math.hypot(o.bx - o.ax, o.by - o.ay), u: o => cl((guitar.len(o) - LEN[0]) / (LEN[1] - LEN[0])),
+  name: 'Струны', kind: c => c.mode === 'Гитара' ? c.snd : c.mode, len: o => Math.hypot(o.bx - o.ax, o.by - o.ay), u: o => cl((guitar.len(o) - LEN[0]) / (LEN[1] - LEN[0])),
   // сильнее натянул — выше и звонче
-  tune(o, e) { const u = this.u(o); let m = 40 + u * 36; if (e.c.tune === 'По нотам') { let d = 99, b = m; for (let i = 0; i < 30; i++) { const q = step(36 + e.g.root, e.g.scale, i), k = Math.abs(q - m) - (q === o.m ? .3 : 0); if (q >= 40 && k < d) { d = k; b = q; } } m = b; } return m; },
+  tune(o, e) { const u = this.u(o), [lo, span] = STR[e.c.mode]; let m = lo + u * span; if (e.c.tune === 'По нотам') { let d = 99, b = m; for (let i = 0; i < 60; i++) { const q = step(24 + e.g.root, e.g.scale, i), k = Math.abs(q - m) - (q === o.m ? .3 : 0); if (q >= lo && k < d) { d = k; b = q; } } m = b; } return m; },
   init(o, e) { o.m = this.tune(o, e); },
-  pluck(o, e, vel, at, side = 1) { o.m = this.tune(o, e); e.emit('pluck', 'g' + o.id, +o.m.toFixed(2), vel, e.c.snd, +this.u(o).toFixed(2), at); o.v = { t: e.now, a: (.012 + .024 * vel) * side * (1.25 - .7 * this.u(o)) }; },
+  pluck(o, e, vel, at, side = 1) { o.m = this.tune(o, e); e.emit('pluck', 'g' + o.id, +o.m.toFixed(2), vel, this.kind(e.c), +this.u(o).toFixed(2), at); o.v = { t: e.now, a: (.012 + .024 * vel) * side * (1.25 - .7 * this.u(o)) }; },
   step(o, e) {
     if (o.pull) return; const dx = o.bx - o.ax, dy = o.by - o.ay, L2 = dx * dx + dy * dy, sd = (x, y) => dx * (y - o.ay) - dy * (x - o.ax);
+    if (e.c.mode === 'Скрипка') { // палец у струны — смычок: звучит, пока он движется, быстрее — громче
+      let to = 0; for (const f of e.F) if (f.tip === 8 && f.ext) { const [x, y] = e.S(f.x, f.y), k = ((x - o.ax) * dx + (y - o.ay) * dy) / L2; if (k > -.03 && k < 1.03 && Math.abs(sd(x, y)) / Math.sqrt(L2) < .17) to = Math.max(to, cl((f.sp - .14) * .75)); }
+      o.bow = (o.bow || 0) + (to - (o.bow || 0)) * (1 - Math.exp(-e.dt / (to > (o.bow || 0) ? .05 : .17))); const v = o.bow > .04 ? +cl(.16 + o.bow * .6).toFixed(2) : 0;
+      if (v !== o.vol && (!v || !o.vol || Math.abs(v - o.vol) > .03) || (v && o.sm !== o.m)) { e.emit('sing', 'b' + o.id, 'violin', hz(o.m), v, {}); o.vol = v; o.sm = o.m; } if (v) o.v = { t: e.now, hold: 1, a: .004 + .013 * o.bow, t0: o.v?.t0 ?? e.now }; else if (o.v?.hold) o.v = { t: e.now, a: o.v.a }; return;
+    }
     for (const f of e.F) if (f.tip === 8) { const [x, y] = e.S(f.x, f.y), [px, py] = e.S(f.px, f.py), a = sd(px, py), b = sd(x, y); if ((a < 0) === (b < 0) || a === b) continue; const t = a / (a - b), k = ((px + (x - px) * t - o.ax) * dx + (py + (y - py) * t - o.ay) * dy) / L2; if (k < .03 || k > .97 || e.now - (o.v?.t || 0) < .07) continue; this.pluck(o, e, cl(.34 + Math.hypot(f.vx, f.vy) * .15, .34, 1), e.at(t), b > a ? 1 : -1); }
   },
+  quiet(o, e) { if (o.vol) e.emit('sing', 'b' + o.id, 'violin', 440, 0); o.vol = o.bow = 0; if (o.v?.hold) o.v = null; },
   live(g, o, e) {
-    const u = this.u(o), c = tint(Math.round(o.m)), w = .0095 - u * .004, sag = o.pull ? 0 : (1 - u) ** 2 * .05;
+    const u = this.u(o), c = tint(Math.round(o.m)), w = (.0095 - u * .004) * (e.c.mode === 'Бас' ? 1.7 : e.c.mode === 'Скрипка' ? .8 : 1), sag = o.pull ? 0 : (1 - u) ** 2 * .05;
     if (o.pull) { const [x, y] = o.pull; neon(g, c, w, L([o.ax, o.ay], [x, y], [o.bx, o.by])); }
     else if (sag > .012 && !(o.v && e.now - o.v.t < 1.4)) neon(g, c, w, q => { q.moveTo(o.ax, o.ay); q.quadraticCurveTo((o.ax + o.bx) / 2, (o.ay + o.by) / 2 + sag * 2, o.bx, o.by); });
     else wire(g, o.ax, o.ay, o.bx, o.by, w, c, o.v, e.now, c);
@@ -70,7 +77,8 @@ const drums = {
     if (this.fresh(o, e)) { // хлопок ладонью или тычок пальцем в середину
       if (e.now - o.born > .3) for (const h of e.T) {
         const into = p => { const [x, y] = e.S(...p); return this.inside({ ...o, cy: false }, x - o.x, y - o.y, .72); }, poke = into(h.pts[8]), slap = into(e.palm(h));
-        if (!poke && !slap) o.out[h.id] = true; else if (o.out[h.id] && ((poke && h.point) || (slap && h.open && Math.hypot(...h.vel) / e.U > .75))) return this.plate(o, e);
+        const P = h.id + 'p', Q = h.id + 's'; // палец и ладонь входят в полотно порознь: при тычке ладонь уже может быть над ним
+        if (poke && o.out[P] && h.point && !h.down) return this.plate(o, e); if (slap && o.out[Q] && h.open && Math.hypot(...h.vel) / e.U > .75) return this.plate(o, e); if (!poke) o.out[P] = true; if (!slap) o.out[Q] = true;
       }
       return;
     }
@@ -185,15 +193,59 @@ const theremin = {
   },
 };
 
-export const INS = { guitar, drums, synth, harp, trumpet, theremin };
-export const ORDER = ['guitar', 'drums', 'synth', 'harp', 'trumpet', 'theremin'];
+/* ---------- диджейская станция ---------- */
+const DX = .56, DY = .03, DR = .31, FY = .47, FW = .34, PW = .29, PLAY = [.85, .46], KN = [[-.1, -.12], [.1, -.12]];
+const dj = {
+  name: 'Диджей', w: 1.9, h: 1.12, s: .9, xf: o => o.xf ?? .5,
+  init(o) { o.xf = .5; o.f = [0, 0]; o.pads = new Map(); o.lit = {}; },
+  // что под щипком: ручка, ползунок, «Пуск» или пластинка
+  pick(o, x, y) {
+    for (const k of [0, 1]) { if (Math.hypot(x - KN[k][0], y - KN[k][1]) < .095) return { t: 'knob', k }; if (Math.hypot(x - (k ? 1 : -1) * PLAY[0], y - PLAY[1]) < .1) return { t: 'play', k }; }
+    if (Math.abs(x) < FW + .08 && Math.abs(y - FY) < .085) return { t: 'fade' }; for (const k of [0, 1]) if (Math.hypot(x - (k ? DX : -DX), y - DY) < DR + .05) return { t: 'disc', k }; const p = this.pad(x, y); return p >= 0 ? { t: 'pad', k: p } : null;
+  },
+  pad(x, y) { if (y < -.5 || y > -.335) return -1; const i = Math.floor((x + 3 * PW + .06) / (PW + .02)); return i >= 0 && i < 6 && Math.abs(x - this.px(i)) < PW / 2 ? i : -1; },
+  px: i => (i - 2.5) * (PW + .02),
+  beat(o, e, i) { o.lit[i] = e.now; e.emit('pad', PADS[i], .8); },
+  grab(o, e, c, x, y) {
+    const d = e.decks?.[c.k]; if (c.t === 'play') { if (d) d.play = !d.play; } else if (c.t === 'pad') this.beat(o, e, c.k); else if (c.t === 'knob') { c.y = y; c.v = o.f[c.k]; } else if (c.t === 'fade') this.drag(o, e, c, x, y); else if (c.t === 'disc' && d) { c.a = this.ang(c, x, y); d.want = 0; }
+  },
+  ang: (c, x, y) => Math.atan2(y - DY, x - (c.k ? DX : -DX)),
+  drag(o, e, c, x, y) {
+    const d = e.decks?.[c.k]; if (c.t === 'fade') { o.xf = cl((x / FW + 1) / 2); this.mix(o, e); } else if (c.t === 'knob') { const v = cl(c.v + (c.y - y) / .22, -1, 1); o.f[c.k] = Math.abs(v) < .1 ? 0 : v; d?.filter(o.f[c.k]); }
+    else if (c.t === 'disc' && d && d.want !== null) { const a = this.ang(c, x, y); if (Math.hypot(x - (c.k ? DX : -DX), y - DY) > .035) { let q = a - c.a; if (q > Math.PI) q -= T2; if (q < -Math.PI) q += T2; d.want += q / T2 / REV; } c.a = a; }
+  },
+  drop(o, e, c) { const d = e.decks?.[c.k]; if (c.t === 'disc' && d) { d.want = null; } },
+  mix(o, e) { e.decks?.[0].vol(Math.cos(o.xf * Math.PI / 2)); e.decks?.[1].vol(Math.sin(o.xf * Math.PI / 2)); },
+  step(o, e) { const seen = new Set(); for (const f of e.F) if (f.tip === 8 && f.ext) { const [x, y] = e.L(o, f.x, f.y), i = this.pad(x, y); if (i < 0) continue; seen.add(f.id); if (o.pads.get(f.id) !== i) { o.pads.set(f.id, i); this.beat(o, e, i); } } for (const k of o.pads.keys()) if (!seen.has(k)) o.pads.delete(k); },
+  quiet(o, e) { for (const d of e.decks || []) d.stop(); },
+  art(g) {
+    neon(g, C.vi, .009, B(-.97, -.545, 1.94, 1.12, .05), INKY); neon(g, C.vi, .004, L([-.95, -.3], [.95, -.3]), 0, .4);
+    for (const k of [-1, 1]) { const c = k < 0 ? C.cy : C.pk; neon(g, c, .005, O(k * DX, DY, DR + .028), DEEP, .7); }
+  },
+  live(g, o, e) {
+    for (const k of [0, 1]) {
+      const x = k ? DX : -DX, c = k ? C.pk : C.cy, d = e.decks?.[k], lv = d?.level || 0, a = d ? d.pos * REV * T2 : 0, held = d && d.want !== null; g.save(); g.translate(x, DY);
+      if (d?.peaks) { g.save(); g.beginPath(); for (let i = 0; i < 128; i++) { const q = i / 128 * T2 - Math.PI / 2 - d.pos / d.len * T2, p = .006 + d.peaks[i] * .05; g.moveTo(Math.cos(q) * (DR - .045 - p), Math.sin(q) * (DR - .045 - p)); g.lineTo(Math.cos(q) * (DR - .045 + p * .6), Math.sin(q) * (DR - .045 + p * .6)); } g.strokeStyle = c; g.globalAlpha = .75; g.lineWidth = .006; g.stroke(); g.restore(); neon(g, '#fff', .006, L([0, -DR - .024], [0, -DR + .012])); }
+      neon(g, c, held ? .012 : .008, O(0, 0, DR)); for (const r of [.19, .165]) neon(g, c, .003, O(0, 0, r), 0, .4); g.rotate(a); neon(g, c, .006, L([0, -.11], [0, -.2])); neon(g, c, .007, O(0, 0, .095 + lv * .014), 'rgba(20,28,70,.9)'); for (let i = 0; i < 3; i++) { g.rotate(T2 / 3); neon(g, c, .004, L([.03, 0], [.07, 0]), 0, .7); } g.restore(); neon(g, '#fff', .004, O(x, DY, .012), DEEP);
+      const on = d?.play, [X, Y] = [(k ? 1 : -1) * PLAY[0], PLAY[1]]; neon(g, on ? C.mi : c, .007, O(X, Y, .062), on ? 'rgba(70,245,176,.28)' : DEEP); neon(g, on ? C.mi : '#fff', .007, on ? q => { q.moveTo(X - .014, Y - .022); q.lineTo(X - .014, Y + .022); q.moveTo(X + .014, Y - .022); q.lineTo(X + .014, Y + .022); } : q => { q.moveTo(X - .015, Y - .025); q.lineTo(X + .026, Y); q.lineTo(X - .015, Y + .025); q.closePath(); });
+      const [kx, ky] = KN[k], f = o.f[k], A = f * 2.3 - Math.PI / 2; neon(g, c, .006, O(kx, ky, .058), DEEP); g.save(); g.beginPath(); g.arc(kx, ky, .078, Math.min(A, -Math.PI / 2), Math.max(A, -Math.PI / 2) + .001); g.strokeStyle = f ? C.ye : c; g.lineWidth = .01; g.lineCap = 'round'; g.stroke(); g.restore(); neon(g, '#fff', .007, L([kx + Math.cos(A) * .02, ky + Math.sin(A) * .02], [kx + Math.cos(A) * .047, ky + Math.sin(A) * .047])); txt(g, 'Фильтр', kx, ky + .095, .028, '#c6d2f5', 600);
+      for (let i = 0; i < 7; i++) { const s = lv * (k ? Math.sin(o.xf * Math.PI / 2) : Math.cos(o.xf * Math.PI / 2)) * 7.5 > i; rr(g, kx - .035, .3 - i * .034, .07, .02, .005, s ? (i > 5 ? C.re : i > 4 ? C.ye : C.mi) : 'rgba(120,140,210,.2)'); }
+    }
+    line(g, 'rgba(200,214,255,.5)', .006, [-FW, FY], [FW, FY]); for (let i = 0; i < 5; i++) line(g, 'rgba(200,214,255,.35)', .004, [(i / 2 - 1) * FW, FY - .03], [(i / 2 - 1) * FW, FY + .03]); const X = (o.xf * 2 - 1) * FW; neon(g, '#fff', .007, B(X - .026, FY - .05, .052, .1, .012), '#1b2250'); neon(g, C.vi, .006, L([X, FY - .03], [X, FY + .03]));
+    for (let i = 0; i < 6; i++) { const u = cl(1 - (e.now - (o.lit[i] ?? -9)) / .3), x = this.px(i), c = [C.or, C.re, C.ye, C.cy, C.mi, C.vi][i]; neon(g, c, .006, B(x - PW / 2, -.5, PW, .165, .02), DEEP); if (u > 0) { g.save(); g.globalAlpha = u * .7; rr(g, x - PW / 2, -.5, PW, .165, .02, c); g.restore(); } txt(g, PADS[i], x, -.4175, .046, '#fff', 700); }
+  },
+};
+
+export const INS = { guitar, drums, synth, harp, trumpet, theremin, dj };
+export const ORDER = ['guitar', 'drums', 'synth', 'harp', 'trumpet', 'theremin', 'dj'];
 export const CFG = {
-  guitar: { snd: ['Звук', ['Акустика', 'Нейлон', 'Электро'], 'Акустика'], tune: ['Натяжение', ['По нотам', 'Плавно'], 'По нотам'] },
+  guitar: { mode: ['Режим', ['Гитара', 'Скрипка', 'Бас'], 'Гитара'], snd: ['Звук гитары', ['Акустика', 'Нейлон', 'Электро'], 'Акустика'], tune: ['Натяжение', ['По нотам', 'Плавно'], 'По нотам'] },
   drums: { kit: ['Звук', ['Акустические', 'Электронные'], 'Акустические'], stick: ['Чем бить', ['Палочки', 'Пальцы'], 'Палочки'] },
-  synth: { snd: ['Звук', ['Пианино', 'Мягкий', 'Яркий', 'Орган', '8 бит'], 'Пианино'], keys: ['Клавиши', ['Пианино', 'По гамме'], 'Пианино'], oct: ['Октава', ['2', '3', '4', '5'], '4'], fing: ['Чем играть', ['Указательный', 'Все пальцы'], 'Указательный'] },
+  synth: { snd: ['Режим', ['Пианино', 'Электропиано', 'Орган', 'Клавесин', 'Струнные'], 'Пианино'], keys: ['Клавиши', ['Пианино', 'По гамме'], 'Пианино'], oct: ['Октава', ['2', '3', '4', '5'], '4'], fing: ['Чем играть', ['Указательный', 'Все пальцы'], 'Указательный'] },
   harp: {},
   trumpet: { mode: ['Как играть', ['Простая', 'Настоящая'], 'Простая'], mute: ['Сурдина', [false, true], false] },
   theremin: { mode: ['Высота', ['По нотам', 'Плавно'], 'По нотам'] },
+  dj: { music: ['Музыка', STYLES, 'Хаус'] },
 };
 export const LIM = { guitar: [.16, 9], drums: [.22, .9], synth: [.34, 1.95], harp: [.24, 1.6] }; // от и до какой ширины можно растянуть
 export { neon, C, O, L };
