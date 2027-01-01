@@ -38,7 +38,7 @@ const alpha = (cut, dt) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
 // Фильтр для точки: стоит — сглаживает сильно, движется быстро — почти не тормозит. Скорость — в размерах кисти за секунду
 class Soft {
   constructor(c, b) { this.c = c; this.b = b; this.p = null; this.v = [0, 0]; }
-  f(q, dt, size) { if (!this.p) return this.p = [...q]; const a = alpha(3, dt), P = this.p; this.v = [0, 1].map(i => this.v[i] + a * ((q[i] - P[i]) / dt - this.v[i])); const s = hyp(...this.v) / size, k = alpha(this.c + this.b * Math.max(0, s - .35), dt); return this.p = [P[0] + k * (q[0] - P[0]), P[1] + k * (q[1] - P[1])]; }
+  f(q, dt, size) { if (!this.p) return this.p = [...q]; const a = alpha(5, dt), P = this.p; this.v = [0, 1].map(i => this.v[i] + a * ((q[i] - P[i]) / dt - this.v[i])); const s = hyp(...this.v) / size, k = alpha(this.c + this.b * Math.max(0, s - .35), dt); return this.p = [P[0] + k * (q[0] - P[0]), P[1] + k * (q[1] - P[1])]; }
 }
 let uid = 0;
 
@@ -56,7 +56,7 @@ export class Tracker {
     const hit = new Map(best.map(([i, j]) => [L[i], T[j]]));
     for (const d of L) {
       let t = hit.get(d);
-      if (!t) { if (this.tracks.length >= 4) continue; t = { id: 'h' + ++uid, n: 0, bad: 0, side: d.side, sv: 0, s: d.s, vel: [0, 0], c: d.c, C: new Soft(1.1, 1.5), R: Array.from({ length: 21 }, (_, i) => PALM.includes(i) ? new Soft(.9, .9) : new Soft(1.5, 1.5)), len: null, st: {}, ext: { 4: true }, down: false, dn: 0, up: 0, pv: 0, pose: 0, seen: now }; this.tracks.push(t); }
+      if (!t) { if (this.tracks.length >= 4) continue; t = { id: 'h' + ++uid, n: 0, bad: 0, side: d.side, sv: 0, s: d.s, vel: [0, 0], c: d.c, C: new Soft(1.1, 3), R: Array.from({ length: 21 }, (_, i) => PALM.includes(i) ? new Soft(.9, 1.4) : new Soft(1.4, 2.8)), len: null, st: {}, ext: { 4: true }, down: false, dn: 0, up: 0, pv: 0, pose: 0, seen: now }; this.tracks.push(t); }
       const sr = d.s / t.s; if (t.n > 3 && (sr > 1.75 || sr < .5) && t.bad < 3) { t.bad++; continue; } t.bad = 0; // кисть не может мгновенно вырасти вдвое
       t.sv = cl(t.sv + (d.side === t.side ? 1 : -1), -4, 12); if (t.sv <= -4) { t.side = d.side; t.sv = 0; }
       t.s += (d.s - t.s) * (t.n ? .25 : 1); this.update(t, d, dt, now, W, H);
@@ -90,7 +90,7 @@ export class Tracker {
   }
   // положение для рисунка: плавно идёт к последним данным и чуть опережает их, чтобы скелет не отставал от видео
   glide(t, dt) {
-    const sp = hyp(...t.vel) / t.s, k = .034 * cl((sp - 1) / 4, 0, 1), m = .22 * t.s, lx = cl(t.vel[0] * k, -m, m), ly = cl(t.vel[1] * k, -m, m), a = 1 - Math.exp(-dt * 38), fresh = performance.now() - t.seen < Math.max(90, this.iv * 1.9);
+    const sp = hyp(...t.vel) / t.s, k = .045 * cl((sp - .8) / 3, 0, 1), m = .3 * t.s, lx = cl(t.vel[0] * k, -m, m), ly = cl(t.vel[1] * k, -m, m), a = 1 - Math.exp(-dt * 70), fresh = performance.now() - t.seen < Math.max(90, this.iv * 1.9);
     if (!t.dp) t.dp = t.pts.map(q => [...q]); else t.dp.forEach((q, i) => { q[0] += (t.pts[i][0] + lx - q[0]) * a; q[1] += (t.pts[i][1] + ly - q[1]) * a; }); t.vis = cl((t.vis || 0) + (fresh && t.n >= 3 ? dt * 9 : -dt * 7), 0, 1); return t.dp;
   }
 }
