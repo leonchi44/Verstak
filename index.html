@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Airloom</title>
-<meta name="description" content="Airloom: играй на гитаре, барабанах, синтезаторе, трубе, арфе и терменвоксе руками в воздухе перед камерой.">
+<meta name="description" content="Airloom: растягивай струны, барабаны и клавиши руками в воздухе и играй на них перед камерой.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="fonts/onest.css">
 <link rel="manifest" href="manifest.webmanifest">
@@ -24,10 +24,10 @@ button,input{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;padding:0 16px;--c:11px;--bb:#0c1230d9;--bc:#3fe3ffa6}
 button:hover{--bb:#15204f}
 /* срезанные углы: левый верхний и правый нижний */
-button,.card,#set,#toast div,#ot,dialog,#gate>div{clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+button,#set,#tip{clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
 /* неоновая рамка тонкой линией, вместе со срезами */
-button,.card,#set,#toast div,#ot,dialog,#gate>div{border:1.5px solid var(--bc);background:linear-gradient(135deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,linear-gradient(315deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,var(--bb)}
-#set,#toast div,#ot,dialog,#gate>div{--bb:#0a0f2af2;--bc:#3fe3ff}
+button,#set,#tip{border:1.5px solid var(--bc);background:linear-gradient(135deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,linear-gradient(315deg,var(--bc) calc(var(--c)*.7071 + 1.3px),#0000 0) border-box,var(--bb)}
+#set,#tip{--bb:#0a0f2af2;--bc:#3fe3ff}
 [aria-pressed=true]{--bb:#4a1038!important;--bc:#ff4fa3!important;color:#fff}
 :focus-visible{outline:3px solid #fff;outline-offset:-5px}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
@@ -40,107 +40,61 @@ h1,h2,h3,p{margin:0}[hidden]{display:none!important}
 <body>
 <style>
 #cam,#st,#hands{position:fixed;inset:0;width:100%;height:100%}
-#cam{object-fit:cover;filter:brightness(.66) saturate(.8)}
-#st{touch-action:none}#hands{pointer-events:none;z-index:40}
+#cam{object-fit:cover;filter:brightness(.66) saturate(.8)}#st{touch-action:none}#hands{pointer-events:none;z-index:40}
 body{background:#060919}
-.bar{position:fixed;inset:0 0 auto;height:62px;display:flex;align-items:center;gap:8px;padding:0 12px;z-index:5;background:linear-gradient(#060919e0,#06091900)}
-.bar button{display:flex;align-items:center;gap:8px;font-weight:600}
-.bar.dim>:not(#bMenu,b,#bHelp){visibility:hidden}
-.bar b{font:800 19px/1 Unbounded,Onest,sans-serif;margin:0 6px}
-.sp{flex:1}
-#loopP{position:fixed;left:0;top:0;height:4px;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--hot);z-index:6}
-.ar .bar{height:72px}.ar .bar button{min-height:54px}
-@media(max-width:1060px){.bar span.l{display:none}.bar button{padding:0 12px}}
-@media(max-width:560px){.bar{gap:5px;padding:0 6px}.bar b{display:none}.bar button{padding:0 9px}#bMenu span.l{display:inline}}
-@media(max-width:420px){#bMenu span.l{display:none}}
+/* две узкие полоски значков вместо меню и окон */
+.dock{position:fixed;top:50%;transform:translateY(-50%);display:grid;gap:8px;z-index:5}
+#dl{left:10px}#dr{right:10px}
+.dock div{display:flex;align-items:center;--k:#3fe3ff}#dr div{justify-content:flex-end}
+.dock button{width:52px;flex:none;min-height:52px;padding:0;display:grid;place-items:center;color:var(--k);--bc:#ffffff2e;--bb:#060919a6;opacity:.8}
+.dock button:hover,.dock button.hot,.dock button[aria-pressed=true]{opacity:1;--bc:var(--k)!important}
+.dock button[aria-pressed=true]{--bb:#1b1f4ae6!important;color:var(--k)}
+.dock span{font-size:14px;font-weight:600;padding:5px 11px;margin:0 6px;background:#060919d9;white-space:nowrap;opacity:0;pointer-events:none}
+.dock button:hover+span,.dock button.hot+span,.dock span:has(+button:hover),.dock span:has(+button.hot),.dock .on span{opacity:1}
+#dl.bin button{--bc:#ff6272!important;color:#ff6272;opacity:1}
+@media(max-height:470px){.dock{gap:4px}.dock button{width:44px;min-height:44px}}
+#tip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;width:max-content;max-width:min(620px,calc(100vw - 24px));padding:9px 18px;--c:11px;text-align:center;font-weight:600;font-size:16px;line-height:1.35;pointer-events:none;text-wrap:balance}
+#loopP,#load{position:fixed;left:0;height:3px;width:100%;transform-origin:0 0;transform:scaleX(0);z-index:6}#loopP{top:0;background:var(--hot)}#load{bottom:0;background:#3fe3ff;transition:transform .2s}
+#set{position:fixed;right:72px;top:50%;transform:translateY(-50%);width:min(290px,calc(100vw - 150px));max-height:calc(100% - 24px);overflow-y:auto;z-index:7;--c:18px;padding:6px 14px 14px;scrollbar-width:none}
+.f{margin-top:8px}.f b,.f label{display:block;font-weight:600;font-size:13px;color:var(--mut);margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chips button{padding:0 11px;font-size:14px;font-weight:600;--c:9px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot)}
+/* телефон вертикально: полоски ложатся сверху и снизу */
+@media(max-width:560px) and (orientation:portrait){.dock{top:auto;left:50%!important;right:auto!important;transform:translateX(-50%);grid-auto-flow:column;gap:6px;width:max-content}#dl{bottom:10px}#dr{top:10px}.dock div{position:relative}.dock button{width:50px}.dock span{position:absolute;left:50%;transform:translateX(-50%);bottom:56px;margin:0}#dr span{bottom:auto;top:58px}#dr div:first-child span{left:0;transform:none}#tip{bottom:76px}#set{right:12px;left:12px;width:auto;top:72px;transform:none;max-height:calc(100% - 150px)}}
+#start{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;background:linear-gradient(#0b1136,#060919 60%)}
+#hero{width:100%;flex:1 1 0;min-height:0;display:block;touch-action:none}
+#start p{max-width:40ch;text-align:center;font-size:clamp(16px,2vw,20px);padding:0 20px;min-height:3em;text-wrap:balance}
+#go{min-height:58px;padding:0 40px;font-size:20px;margin:18px 0 max(9vh,36px)}#go:disabled{opacity:.5}
 </style>
 <video id="cam" playsinline muted hidden></video>
-<canvas id="st" aria-label="Сцена с инструментами"></canvas>
-<canvas id="hands" hidden></canvas>
-<header class="bar" id="bar" hidden>
-  <button id="bMenu" aria-label="Инструменты"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span class="l">Инструменты</span></button>
-  <b>Airloom</b>
-  <div class="sp"></div>
-  <button id="bLoop" title="Записать петлю"><svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg><span id="loopT">Петля</span></button>
-  <button id="bClr" hidden title="Убрать последний слой" aria-label="Убрать последний слой"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-  <button id="bArr" aria-pressed="false" title="Расставить" aria-label="Расставить"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span class="l">Расставить</span></button>
-  <button id="bSet" aria-pressed="false" title="Настройки" aria-label="Настройки"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4.5v5h6v-5zM5 14.5v5h6v-5z"/></svg><span class="l">Звук</span></button>
-  <button id="bHelp" title="Как играть" aria-label="Как играть"><svg class="i" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.1"/></svg></button>
-</header>
-<div id="loopP"></div>
-
-<style>
-#menu{position:fixed;inset:0;z-index:10;overflow-y:auto;background:linear-gradient(#0b1136,#060919 55%);display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.ar #menu{background:#060919e0}
-#hero{width:100%;height:clamp(190px,42vh,400px);flex:none;display:block;touch-action:pan-y}
-#menu p.t{text-align:center;font-size:clamp(17px,2.2vw,22px);padding:0 20px;max-width:44ch;margin:0 auto 22px;text-wrap:balance}
-#cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:0 max(16px,calc(50vw - 640px)) 20px;width:100%}
-.card{position:relative;--c:20px;--bb:#0a0f2ae6;display:flex;flex-direction:column}
-.card:hover{--bb:#121a45}
-.card[data-t=synth]{--bc:#3fe3ff}.card[data-t=guitar]{--bc:#ff9d52}.card[data-t=drums]{--bc:#ff4fa3}.card[data-t=trumpet]{--bc:#ffe15a}.card[data-t=harp]{--bc:#a583ff}.card[data-t=theremin]{--bc:#46f5b0}
-.card>button{border:0;background:none}
-.card>button:first-child{padding:10px 12px 14px;min-height:0;flex:1;text-align:left;display:flex;flex-direction:column;--c:20px}
-.card canvas{width:100%;aspect-ratio:1/.92;display:block;pointer-events:none}
-.card strong{font-size:18px;line-height:1.15;font-weight:800;margin-top:6px}.card small{font-size:14px;line-height:1.3;color:var(--mut);margin-top:4px}
-.card .add{border-top:1.5px solid var(--bc);font-weight:600;font-size:15px;min-height:46px;--c:0px}.card .add:hover{background:#1a2456}
-.card.on{--bb:#1a2150}.card.on strong::after{content:'На сцене';display:block;font-size:13px;font-weight:600;color:var(--bc)}
-#menu .foot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 16px 28px;margin-top:auto}
-#menu .foot button{font-weight:600}
-@media(max-width:1000px){#cards{grid-template-columns:repeat(3,minmax(0,1fr))}.card canvas{aspect-ratio:1/.7}}
-@media(max-width:560px){#hero{height:190px}#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card small{font-size:13px}}
-</style>
-<main id="menu">
+<canvas id="st" aria-label="Сцена"></canvas>
+<canvas id="hands"></canvas>
+<nav class="dock" id="dl" aria-label="Инструменты" hidden>
+  <div style="--k:#ff9d52"><button data-m="guitar" aria-label="Струны" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 18 20 6"/><circle cx="3.5" cy="18.4" r="1.6"/><circle cx="20.5" cy="5.6" r="1.6"/><path d="M7 19c3 .5 9-3 12-8" opacity=".5"/></svg></button><span>Струны</span></div>
+  <div style="--k:#ff4fa3"><button data-m="drums" aria-label="Барабаны" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="8.5" rx="8.5" ry="3.4"/><path d="M3.500 8.500v7c0 1.900 3.800 3.400 8.500 3.400s8.500-1.500 8.500-3.400v-7"/></svg></button><span>Барабаны</span></div>
+  <div style="--k:#3fe3ff"><button data-m="synth" aria-label="Клавиши" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM9 6v12M15 6v12M7.500 6v6.500h3V6M13.500 6v6.500h3V6"/></svg></button><span>Клавиши</span></div>
+  <div style="--k:#a583ff"><button data-m="harp" aria-label="Арфа" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16M5.500 4v16M9.500 4v13M13.500 4v10.500M17.500 4v8"/></svg></button><span>Арфа</span></div>
+  <div style="--k:#ffe15a"><button data-m="trumpet" aria-label="Труба" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M2.500 12h12c3 0 4.500-2 6.500-5v10c-2-3-3.500-5-6.500-5M7 8.500v7M10 8.500v7M13 8.500v7"/></svg></button><span>Труба</span></div>
+  <div style="--k:#46f5b0"><button data-m="theremin" aria-label="Терменвокс" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 16h16v4H4zM17 16V3M13 5c-1.500 2.500-1.500 5.500 0 8M9 4.500c-2 3-2 6.500 0 9"/></svg></button><span>Терменвокс</span></div>
+</nav>
+<nav class="dock" id="dr" aria-label="Управление" hidden>
+  <div><span>Петля</span><button id="bLoop" aria-label="Петля"><svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button></div>
+  <div hidden><span>Убрать слой петли</span><button id="bClr" aria-label="Убрать слой петли"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7M17 14l5 5M22 14l-5 5"/></svg></button></div>
+  <div><span>Звук</span><button id="bSet" aria-label="Звук"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4.500v5h6v-5zM5 14.500v5h6v-5z"/></svg></button></div>
+  <div><span>Убрать последнее</span><button id="bDel" aria-label="Убрать последнее"><svg class="i" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button></div>
+  <div><span>Подсказка</span><button id="bHelp" aria-label="Подсказка"><svg class="i" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.1"/></svg></button></div>
+</nav>
+<aside id="set" hidden aria-label="Звук"></aside>
+<div id="tip" role="status" hidden></div>
+<div id="loopP"></div><div id="load"></div>
+<main id="start">
   <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Airloom</h1>
   <canvas id="hero" aria-hidden="true"></canvas>
-  <p class="t">Выбери инструмент, и он появится в воздухе перед тобой. Играй руками, камера их увидит.</p>
-  <div id="cards"></div>
-  <div class="foot"><button id="mBack" class="main" hidden>Вернуться на сцену</button><button id="mHelp">Как играть</button></div>
+  <p id="sT" role="status">Растяни струны руками и сыграй на них в воздухе</p>
+  <button class="main" id="go">Включить камеру</button>
 </main>
-
-<style>
-#set{position:fixed;right:12px;top:78px;width:min(350px,calc(100vw - 24px));max-height:calc(100% - 92px);overflow-y:auto;z-index:7;--c:22px;padding:14px 16px 20px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#set h2{font-size:19px;font-weight:800;margin:16px 0 2px}#set h2:first-of-type{margin-top:2px}
-.x{position:absolute;right:8px;top:6px;padding:0;width:50px;min-height:50px;display:grid;place-items:center}
-.f{margin-top:10px}.f b,.f label{display:block;font-weight:600;font-size:14px;color:var(--mut);margin-bottom:5px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:0 12px;font-size:15px;font-weight:600}
-.ar .chips button{min-height:50px}
-input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot)}
-#ot{position:fixed;z-index:6;display:flex;gap:6px;padding:8px;transform:translateX(-50%)}#ot button{font-weight:600;min-height:50px}#ot .s{font-size:26px;width:58px;padding:0}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;display:grid;gap:8px;justify-items:center;width:min(94vw,620px);pointer-events:none}
-#toast div{padding:12px 20px;font-weight:600;text-align:center;--c:12px}
-.arr #toast{bottom:auto;top:84px}
-#toast .bad{--bc:#ff4fa3}
-#load progress{display:block;width:100%;height:8px;margin-top:8px;accent-color:var(--hot)}
-dialog{padding:24px;--c:28px;color:var(--ink);width:min(760px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow-y:auto;position:fixed;inset:0;margin:auto;z-index:20;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-dialog h2{font-size:26px;line-height:1.1;font-weight:800;padding-right:60px}
-#veil{position:fixed;inset:0;background:#03050fb8;z-index:19}
-#gate{position:fixed;inset:0;z-index:4;display:grid;place-items:center;padding:72px 16px 16px;background:#060919}
-#gate>div{--c:26px;padding:34px 30px;max-width:520px;text-align:center;display:grid;gap:12px;justify-items:center}
-#gate b{font-size:28px;line-height:1.1;font-weight:800}#gate p{color:var(--mut)}#gate .r{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
-dl{display:grid;gap:10px;margin:16px 0 0}dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:14px;border-top:1px solid #2a4f86;padding-top:10px}dt{font-weight:800}dd{margin:0}
-@media(max-width:560px){dl div{grid-template-columns:1fr;gap:2px}}
-</style>
-<aside id="set" hidden aria-label="Настройки звука"></aside>
-<div id="ot" hidden><button class="s" data-z="-1" aria-label="Меньше">−</button><button class="s" data-z="1" aria-label="Больше">+</button><button data-z="x">Убрать</button><button data-z="r">Всё на места</button></div>
-<section id="gate" hidden aria-live="polite"><div><svg class="i" style="width:64px;height:64px;stroke-width:1.2;color:#3fe3ff" viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4z"/></svg><b id="gT"></b><p id="gP"></p><span class="r"><button class="main" id="gTry">Попробовать ещё раз</button><button id="gMenu">К инструментам</button></span></div></section>
-<div id="veil" hidden></div>
-<dialog id="help" aria-labelledby="hT"><button class="x" id="hX" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <h2 id="hT">Как играть</h2>
-  <dl>
-    <div><dt>Синтезатор</dt><dd>Поднеси указательный палец к клавише. Звучит, пока палец на ней. Согни палец, и он перестанет нажимать.</dd></div>
-    <div><dt>Гитара</dt><dd>Одна рука держится над грифом и выбирает аккорд, другая проводит пальцем по струнам у отверстия. Быстрее движение — громче звук.</dd></div>
-    <div><dt>Барабаны</dt><dd>Из каждой руки растёт палочка. Резко махни вниз, чтобы ударить.</dd></div>
-    <div><dt>Труба</dt><dd>Сведи большой и указательный пальцы — труба дует. Поднимай и опускай руку, чтобы менять ноту. В режиме «Настоящая» пальцы другой руки нажимают три клапана.</dd></div>
-    <div><dt>Арфа</dt><dd>Проводи пальцами поперёк струн, работают все десять.</dd></div>
-    <div><dt>Терменвокс</dt><dd>Рука ближе к антенне — выше нота, рука выше — громче. Второй рукой можно управлять громкостью отдельно.</dd></div>
-    <div><dt>Кнопки</dt><dd>Наведи руку на кнопку, она подсветится. Сведи большой и указательный пальцы, чтобы нажать.</dd></div>
-    <div><dt>Расставить</dt><dd>Щипком возьми инструмент или отдельный барабан и перенеси. Возьмись двумя руками и разведи их, чтобы увеличить.</dd></div>
-    <div><dt>Петля</dt><dd>Нажми и играй: запись начнётся с первой ноты. Нажми ещё раз, и кусочек заиграет по кругу. Потом можно добавить новый слой другим инструментом.</dd></div>
-  </dl>
-</dialog>
-<div id="toast" role="status"></div>
 <script>
-addEventListener('error',e=>{if(!window.__ok&&(e.message||e.target?.tagName==='SCRIPT'))document.getElementById('toast').innerHTML='<div class="bad">Airloom не запустился. Обнови страницу или открой её в другом браузере.</div>'},true)
+addEventListener('error',e=>{if(!window.__ok&&(e.message||e.target?.tagName==='SCRIPT'))document.getElementById('sT').textContent='Airloom не запустился. Обнови страницу или открой её в другом браузере.'},true)
 </script>
 <script type="module" src="js/main.js"></script>
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>

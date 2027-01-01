@@ -48,7 +48,7 @@ export const SYNTH = {
   'Орган': { w: ['organ'], det: [0], g: [.55], a: .012, r: .07, vib: 6 },
   '8 бит': { w: ['square'], det: [0], g: [.32], a: .002, r: .04, cut: [6500, 6500], ct: .1, q: .3 },
 };
-export const BUS = { guitar: .9, drums: .95, synth: .55, trumpet: .5, harp: .85, theremin: .5 };
+export const BUS = { guitar: .95, drums: .95, synth: .55, trumpet: .5, harp: .85, theremin: .5 };
 
 export class Engine {
   constructor(ctx) {
@@ -76,17 +76,19 @@ export class Engine {
   play(b, out, g, when, rate = 1) { const s = this.c.createBufferSource(), v = this.c.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g; s.connect(v).connect(out); s.start(when); s.onended = () => v.disconnect(); return { s, v }; }
   t(w) { return Math.max(this.c.currentTime, w || 0); }
 
-  // slot — одна струна: новый щипок глушит старый
-  pluck(slot, midi, vel, kind, when) {
-    const w = this.t(when), K = { 'Акустика': { bright: .62, pos: .2 }, 'Нейлон': { bright: .25, pos: .3 }, 'Электро': { bright: .5, pos: .13, decay: 2 }, harp: { bright: .42, pos: .46, decay: 1.5, dur: 3.4 } }[kind];
+  // slot — одна струна: новый щипок глушит старый. br — натяжение 0..1: туже струна — звонче звук
+  pluck(slot, midi, vel, kind, br = .5, when) {
+    const w = this.t(when), K = { 'Акустика': { bright: .5, pos: .2 }, 'Нейлон': { bright: .16, pos: .3 }, 'Электро': { bright: .4, pos: .13, decay: 2 }, harp: { bright: .36, pos: .46, decay: 1.5, dur: 3.4 } }[kind];
     const old = this.ring.get(slot); if (old) old.v.gain.setTargetAtTime(0, w, .006);
-    const el = kind === 'Электро', out = kind === 'harp' ? this.bus.harp : el ? this.amp : this.body;
-    this.ring.set(slot, this.play(this.buf(kind + midi, sr => pluckBuffer(hz(midi), sr, K)), out, vel * (el ? .5 : .62), w));
+    const el = kind === 'Электро', out = kind === 'harp' ? this.bus.harp : el ? this.amp : this.body, b = Math.round(midi), q = Math.round(br * 3) / 3;
+    const n = this.play(this.buf(kind + b + '/' + q, sr => pluckBuffer(hz(b), sr, { ...K, bright: K.bright + .3 * q })), out, vel * (el ? .5 : .62), w, 2 ** ((midi - b) / 12)); n.b = b; this.ring.set(slot, n);
   }
-  drum(name, vel, kit, when) {
+  // подтянуть звучащую струну
+  bend(slot, midi, when) { const n = this.ring.get(slot); if (n) n.s.playbackRate.setTargetAtTime(Math.min(4, 2 ** ((midi - n.b) / 12)), this.t(when), .018); }
+  drum(name, vel, kit, rate = 1, when) {
     const w = this.t(when); if (name === 'hat' && this.op) { this.op.v.gain.setTargetAtTime(0, w, .012); this.op = null; }
     const lv = { kick: 1, snare: .8, hat: .42, open: .4, tom1: .8, tom2: .85, tom3: .9, crash: .5, ride: .42 }[name];
-    const p = this.play(this.buf(kit + name, sr => drumBuffer(name, kit, sr)), this.bus.drums, lv * vel, w, 1 + (Math.random() - .5) * .025); if (name === 'open') this.op = p;
+    const p = this.play(this.buf(kit + name, sr => drumBuffer(name, kit, sr)), this.bus.drums, lv * vel, w, rate * (1 + (Math.random() - .5) * .025)); if (name === 'open') this.op = p;
   }
   on(id, midi, vel, preset, bright, when) {
     this.off(id, when); const c = this.c, w = this.t(when), p = SYNTH[preset], f = hz(midi), g = c.createGain(), o = []; g.gain.setValueAtTime(0, w); g.gain.linearRampToValueAtTime(vel, w + p.a);
